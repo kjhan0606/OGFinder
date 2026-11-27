@@ -8124,3 +8124,16 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
 - 렌즈 11개 중 S20A와 짝이 된 것은 2개(6290: 34.0 vs 30.0, 9828: 61.6 vs 49.4); 나머지는 S20A에 없음(면적 밖이거나 S20A 문턱 아래, 미구분). 8627의 최근접 S20A는 z 0.17로 다른 계.
 - 영향(`compare_s16a_primary_mass_richness.py` `8cd19377…`, 출력 `…_20261127_02`): N을 S20A 척도로(/1.107) 바꾸면 예측 스택 log⟨M200c⟩ 14.41 → 14.36, 진폭 a 0.93±0.26 → 1.00±0.28, χ² 2.66/5. 척도 차는 예측을 −0.05 dex 옮기며 통계 오차(±0.2 dex)보다 작다.
 - 남은 가정: S20A와 S16A(Murata 보정 표본)의 풍부도 척도가 같은지는 미확인. 닫으려면 S16A CAMIRA 목록이 필요(별도 다운로드 승인 대상).
+
+### 2026-11-28 CAMIRA 풍부도 척도: S23B 대 S16A(Murata 보정 목록)
+
+- 사용자 결정(2026-11-28, 계획 승인 "승인" 두 번). 공개 저장소 `oguri/cluster_catalogs` 커밋 `d80734b1…`에서 `hsc_s16a_camira/` README와 Wide 세 파일(wide, wide_sm, wide_smnew; 합 약 359 KB)을 받아 크기·git blob 해시가 저장소 트리와 같음을 확인. 위치 `/gpfs/kjhan/Astrafek/data/catalogue_s16a_camira_2026-11-28_01/`, 파일마다 `.manifest.json`(URL, 커밋, 크기, git 해시, SHA-256, 시각). 로컬 S20A도 같은 저장소 파일과 git 해시가 같음(`25ba4abc…`).
+- Murata et al. 2019 §2.2: "We use the cluster catalog without applying a bright-star mask … 1921 clusters … 1747 clusters with 15 ≤ N ≤ 200, 0.1 ≤ z ≤ 1.0" → `camira_hsc_s16a_wide.tbl`(1,921행; 이 범위에서 우리 계수 1,748, 경계 반올림 차로 봄).
+- `audit_camira_s16a_richness_scale.py`(`e5c670bb…`), 출력 `/home/kjhan/BACKUP/Astrafek/camira_s16a_richness_scale_20261128_01/summary.json`. 같은 맞대기 규칙(상호 최근접, 1′, |Δz|/(1+z) < 0.05).
+- ln(N/N_S16A) 중앙값, z 0.3–0.6(S16A z 기준):
+  - S23B/S16A wide: **0.147**(±0.011, 68% 반폭 0.20, 447쌍) → 비 **1.158**. 기하평균 N 15–20 / 20–30 / 30+: 0.075 / 0.186 / 0.153 (15–20은 N ≥ 15 문턱 때문에 낮게 치우침).
+  - S20A/S16A wide: 0.058(±0.010, 392쌍) → 1.060. 따라서 S20A ≠ S16A이고 앞 절의 "S20A = S16A" 가정은 틀렸다(약 6% 차).
+  - 별 마스크판(wide_sm, wide_smnew)은 S23B/S16A 1.20, 1.20 — 같은 계도 판마다 N이 다르다.
+- 렌즈 중 S16A wide에 짝이 있는 것 4개: 6290(26.8 → S23B 34.0), 9828(30.0 → 61.6), 3620(18.0 → 18.7), 9307(15.1 → 15.3).
+- 영향(`compare_s16a_primary_mass_richness.py` `fd2bb940…`, 출력 `/home/kjhan/BACKUP/Astrafek/s16a_primary_mass_richness_20261128_03/summary.json`): N을 S16A 척도로(/1.158) 바꾸면 예측 스택 log⟨M200c⟩ 14.41 → **14.33**, 진폭 a 0.93±0.26 → **1.04±0.29**, χ² 2.71/5. 측정 14.28(+0.18 −0.25)과 1σ 안. 척도 보정은 −0.07 dex로 통계 오차보다 작다.
+- 남은 한계: 척도는 짝 지은 계의 중앙값 하나로 보정(풍부도 의존 약 ±0.05 in ln N, 계별 산포 0.20 미전파); 9828은 S16A 대비 2배(개별 계 변화, 스택 가중이 큼).

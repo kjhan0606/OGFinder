@@ -43,6 +43,7 @@ MURATA = dict(A=3.15, B=0.86, Bz=-0.21, Cz=3.61, s0=0.32, q=-0.08, qz=0.03, pz=0
 A_ERR = (0.07, 0.08)
 MPIV, ZPIV = 3e14, 0.6
 RICH_S20A = 1.107  # median N_S23B/N_S20A, z 0.3-0.6 (audit_camira_richness_scale, 2026-11-27)
+RICH_S16A = 1.158  # median N_S23B/N_S16A wide (no star mask, Murata's catalogue), z 0.3-0.6 (audit_camira_s16a_richness_scale, 2026-11-28)
 OBH2, OCH2, OL = 0.02225, 0.1198, 0.6844
 H_M = float(np.sqrt((OBH2+OCH2)/(1-OL)))
 LNM = np.linspace(np.log(1e12), np.log(2e15), 241)
@@ -113,7 +114,8 @@ def run(output):
     cases = {}
     for name, par, mis, ns in (('Murata Planck medians', MURATA, False, 1.0), ('A + 1 sigma', dict(MURATA, A=MURATA['A']+A_ERR[0]), False, 1.0),
                                ('A - 1 sigma', dict(MURATA, A=MURATA['A']-A_ERR[1]), False, 1.0), ('miscentring f 0.68, 0.4 Mpc', MURATA, True, 1.0),
-                               ('N on the S20A scale (/1.107)', MURATA, False, RICH_S20A)):
+                               ('N on the S20A scale (/1.107)', MURATA, False, RICH_S20A),
+                               ('N on the S16A scale (/1.158)', MURATA, False, RICH_S16A)):
         p, info = predict(par, mis, ns)
         cases[name] = dict(compare(p), lenses=info)
         cases[name]['weighted_log10_mean_M200c'] = None
@@ -145,7 +147,7 @@ def run(output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('/home/kjhan/BACKUP/Astrafek/s16a_primary_mass_richness_20261127_02'))
+    parser.add_argument('--output', type=Path, default=Path('/home/kjhan/BACKUP/Astrafek/s16a_primary_mass_richness_20261128_03'))
     s, y = run(parser.parse_args().output)
     u = 1e-12
     print('data', np.round(y*u, 1))
