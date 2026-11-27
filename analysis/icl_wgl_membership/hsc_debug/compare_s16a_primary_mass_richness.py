@@ -42,6 +42,7 @@ FIT_BINS = [3, 4, 5, 6, 7]
 MURATA = dict(A=3.15, B=0.86, Bz=-0.21, Cz=3.61, s0=0.32, q=-0.08, qz=0.03, pz=0.70)
 A_ERR = (0.07, 0.08)
 MPIV, ZPIV = 3e14, 0.6
+RICH_S20A = 1.107  # median N_S23B/N_S20A, z 0.3-0.6 (audit_camira_richness_scale, 2026-11-27)
 OBH2, OCH2, OL = 0.02225, 0.1198, 0.6844
 H_M = float(np.sqrt((OBH2+OCH2)/(1-OL)))
 LNM = np.linspace(np.log(1e12), np.log(2e15), 241)
@@ -80,11 +81,11 @@ def run(output):
     Mh = np.exp(LNM)
     per_lens = {}
 
-    def predict(par, miscenter=False):
+    def predict(par, miscenter=False, nscale=1.0):
         num_, den = np.zeros(nb), np.zeros(nb)
         info = {}
         for g in groups:
-            zl, N = cat[g]['z_cl'], cat[g]['n_mem']
+            zl, N = cat[g]['z_cl'], cat[g]['n_mem']/nscale
             if abs(zl-lens_resp[g]['lens_z']) > 1e-6:
                 raise ValueError('lens z differs from CAMIRA z_cl '+g)
             post = p_lnN(np.log(N), Mh, zl, par)*mass_function.massFunction(Mh, zl, mdef='200m', model='tinker08', q_out='dndlnM')
@@ -110,15 +111,21 @@ def run(output):
         return dict(chi2_prediction=float(r @ icov @ r), dof=len(FIT_BINS), amplitude=a, amplitude_se=float(1/np.sqrt(F)),
                     prediction=p.tolist())
     cases = {}
-    for name, par, mis in (('Murata Planck medians', MURATA, False), ('A + 1 sigma', dict(MURATA, A=MURATA['A']+A_ERR[0]), False),
-                           ('A - 1 sigma', dict(MURATA, A=MURATA['A']-A_ERR[1]), False), ('miscentring f 0.68, 0.4 Mpc', MURATA, True)):
-        p, info = predict(par, mis)
+    for name, par, mis, ns in (('Murata Planck medians', MURATA, False, 1.0), ('A + 1 sigma', dict(MURATA, A=MURATA['A']+A_ERR[0]), False, 1.0),
+                               ('A - 1 sigma', dict(MURATA, A=MURATA['A']-A_ERR[1]), False, 1.0), ('miscentring f 0.68, 0.4 Mpc', MURATA, True, 1.0),
+                               ('N on the S20A scale (/1.107)', MURATA, False, RICH_S20A)):
+        p, info = predict(par, mis, ns)
         cases[name] = dict(compare(p), lenses=info)
+        cases[name]['weighted_log10_mean_M200c'] = None
+        cases[name]['_info'] = info
         if name == 'Murata Planck medians':
             per_lens = info
     wts = {g: data[lens_ids[g]]['wls'][(data[lens_ids[g]]['bin'] >= 3)].sum() for g in groups}
     W = sum(wts.values())
     stack_pred = float(np.log10(sum(wts[g]/W*per_lens[g]['mean_M200c'] for g in groups)))
+    for c in cases.values():
+        info = c.pop('_info')
+        c['weighted_log10_mean_M200c'] = float(np.log10(sum(wts[g]/W*info[g]['mean_M200c'] for g in groups)))
     base = next(f for f in measured['fits'] if f['name'] == 'baseline')
     output.mkdir(parents=True)
     summary = dict(schema='astrafek-s16a-primary-mass-richness-v1', science_measurement=True, new_query=False,
@@ -138,12 +145,12 @@ def run(output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('/home/kjhan/BACKUP/Astrafek/s16a_primary_mass_richness_20261127_01'))
+    parser.add_argument('--output', type=Path, default=Path('/home/kjhan/BACKUP/Astrafek/s16a_primary_mass_richness_20261127_02'))
     s, y = run(parser.parse_args().output)
     u = 1e-12
     print('data', np.round(y*u, 1))
     for n, c in s['cases'].items():
-        print(f"{n:30s} chi2={c['chi2_prediction']:.2f}/{c['dof']} amp={c['amplitude']:.2f}±{c['amplitude_se']:.2f} pred={np.round(np.array(c['prediction'])[FIT_BINS]*u, 1)}")
+        print(f"{n:30s} logM={c['weighted_log10_mean_M200c']:.3f} chi2={c['chi2_prediction']:.2f}/{c['dof']} amp={c['amplitude']:.2f}±{c['amplitude_se']:.2f} pred={np.round(np.array(c['prediction'])[FIT_BINS]*u, 1)}")
     for g, v in s['cases']['Murata Planck medians']['lenses'].items():
         print(g, v)
     print('stack prediction log10 <M200c>', round(s['weighted_log10_mean_M200c_prediction'], 3), 'measured', s['measured_fit'])
