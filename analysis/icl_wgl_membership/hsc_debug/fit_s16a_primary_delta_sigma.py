@@ -130,6 +130,50 @@ def run(output):
                                 se_adopted=np.sqrt(Cad[k, k]), delta_sigma_x=x[k], se_x_adopted=np.sqrt(Cad[nb+k, nb+k]),
                                 shared_source_shape_se_ratio=np.sqrt(Csh[k, k]/((a[b == k])**2*s[b == k]**2).sum())))
         covs[label]['t'], covs[label]['x'], covs[label]['P'] = t, x, P
+        # LSS from the random discs: per-group scatter of single-disc DeltaSigma minus its own shape noise
+        Wl = np.zeros((len(gs), nb))
+        for pp in P:
+            if pp['side'] == 'lens':
+                np.add.at(Wl[gs.index(pp['group'])], pp['bin'], pp['wls'])
+        fl = Wl/Wl.sum(0)
+        disc, lss_g, n_used = {}, {}, {}
+        for pp in P:
+            if pp['side'] != 'random':
+                continue
+            w = np.zeros(nb); wm = np.zeros(nb); wr = np.zeros(nb); vt = np.zeros(nb); vx = np.zeros(nb); var = np.zeros(nb)
+            np.add.at(w, pp['bin'], pp['wls']); np.add.at(wm, pp['bin'], pp['wls']*pp['m']); np.add.at(wr, pp['bin'], pp['wls']*pp['rms']**2)
+            np.add.at(vt, pp['bin'], pp['wls']*pp['et']/pp['sinv']); np.add.at(vx, pp['bin'], pp['wls']*pp['ex']/pp['sinv'])
+            np.add.at(var, pp['bin'], (pp['wls']/pp['sinv'])**2*(pp['rms']**2+pp['sig']**2))
+            ok = w > 0
+            nrm = np.where(ok, 2*(1-wr/np.where(ok, w, 1))*(1+wm/np.where(ok, w, 1))*w, np.nan)/base_resp[pp['group']]
+            disc[pp['cid']] = dict(group=pp['group'], w=w, v=np.r_[vt/nrm, vx/nrm], sh=np.r_[var/nrm**2, var/nrm**2])
+        Clss_l = np.zeros((2*nb, 2*nb)); Clss_r = np.zeros((2*nb, 2*nb))
+        WR = sum(d['w'] for d in disc.values())
+        for g in gs:
+            ds_ = [d for d in disc.values() if d['group'] == g and np.all(d['w'][FIT_BINS] > 0)]
+            if len(ds_) < 3:
+                raise ValueError(f'fewer than 3 usable random discs in {g}')
+            ix = np.r_[FIT_BINS, [nb+k for k in FIT_BINS]]
+            V = np.array([d['v'][ix] for d in ds_])
+            lss_g[g] = np.zeros((2*nb, 2*nb))
+            lss_g[g][np.ix_(ix, ix)] = np.cov(V.T, ddof=1)-np.diag(np.mean([d['sh'][ix] for d in ds_], 0))
+            n_used[g] = len(ds_)
+            f2 = np.r_[fl[gs.index(g)], fl[gs.index(g)]]
+            Clss_l += np.outer(f2, f2)*lss_g[g]
+            for d in disc.values():
+                if d['group'] == g and np.all(d['w'][FIT_BINS] > 0):
+                    fr = np.r_[d['w']/WR, d['w']/WR]
+                    Clss_r += np.outer(fr, fr)*lss_g[g]
+        Clss = Clss_l+Clss_r
+        Crand = Csh+Clss+Cpz
+        covs[label].update(lss=Clss, random=Crand, n_random_discs=len(disc), n_used_per_group=n_used,
+                           random_disc_mean_t=np.nanmean([np.where(d['w'] > 0, d['v'][:nb], np.nan) for d in disc.values()], 0),
+                           random_disc_sem_t=np.nanstd([np.where(d['w'] > 0, d['v'][:nb], np.nan) for d in disc.values()], 0, ddof=1)/np.sqrt(len(disc)),
+                           random_eigen_min=float(np.linalg.eigvalsh(Crand[np.ix_(FIT_BINS, FIT_BINS)]).min()))
+        for row in results[-nb:]:
+            k = int(np.searchsorted(RADIAL_EDGES, row['r_lo']))
+            row.update(se_lss=float(np.sign(Clss[k, k])*np.sqrt(abs(Clss[k, k]))), se_random_cov=float(np.sqrt(max(Crand[k, k], 0))),
+                       se_x_random_cov=float(np.sqrt(max(Crand[nb+k, nb+k], 0))), lss_x_signed_se=float(np.sign(Clss[nb+k, nb+k])*np.sqrt(abs(Clss[nb+k, nb+k]))))
     # model: per lens pairs in fit bins
     models = {}
 
@@ -157,8 +201,8 @@ def run(output):
         y = C['t'][FIT_BINS].copy()
         if scale:
             y *= np.array([scale.get(k, 1.0) for k in FIT_BINS])
-        if cov == 'adopted':
-            Cm = C['adopted'][np.ix_(FIT_BINS, FIT_BINS)]; icov = np.linalg.inv(Cm); hart = 1.0
+        if cov in ('adopted', 'random'):
+            Cm = C[cov][np.ix_(FIT_BINS, FIT_BINS)]; icov = np.linalg.inv(Cm); hart = 1.0
         else:
             Cm = (C['jackknife']+C['photoz'])[np.ix_(FIT_BINS, FIT_BINS)]
             hart = (C['n_groups']-len(FIT_BINS)-2)/(C['n_groups']-1); icov = hart*np.linalg.inv(Cm)
@@ -188,17 +232,28 @@ def run(output):
             fit('free c', 'all colours', free_c=True),
             fit('blue', 'blue'),
             fit(f'no {OUTLIER}', f'all colours, no {OUTLIER}'),
-            fit('extra-light upper bound', 'all colours', scale=EXTRA_LIGHT)]
+            fit('extra-light upper bound', 'all colours', scale=EXTRA_LIGHT),
+            fit('random covariance', 'all colours', cov='random'),
+            fit('random covariance, free c', 'all colours', cov='random', free_c=True),
+            fit('random covariance, blue', 'blue', cov='random'),
+            fit(f'random covariance, no {OUTLIER}', f'all colours, no {OUTLIER}', cov='random')]
+    corr = lambda Cm: (Cm/np.sqrt(np.outer(np.abs(np.diag(Cm)), np.abs(np.diag(Cm))))).tolist()
+    lss_summary = {lab: dict(n_random_discs=C['n_random_discs'], n_used_per_group=C['n_used_per_group'], random_eigen_min_fit=C['random_eigen_min'],
+                             random_disc_mean_t=C['random_disc_mean_t'].tolist(), random_disc_sem_t=C['random_disc_sem_t'].tolist(),
+                             corr_random_fit=corr(C['random'][np.ix_(FIT_BINS, FIT_BINS)]),
+                             corr_lss_fit=corr(C['lss'][np.ix_(FIT_BINS, FIT_BINS)]),
+                             cross_chi2_random=float(C['x'][FIT_BINS] @ np.linalg.inv(C['random'][np.ix_([nb+k for k in FIT_BINS], [nb+k for k in FIT_BINS])]) @ C['x'][FIT_BINS]))
+                   for lab, C in covs.items()}
     chi_x = {lab: float(C['x'][FIT_BINS] @ np.linalg.inv(C['adopted'][np.ix_([nb+k for k in FIT_BINS], [nb+k for k in FIT_BINS])]) @ C['x'][FIT_BINS])
              for lab, C in covs.items()}
     output.mkdir(parents=True)
     with (output/'profile_errors.tsv').open('w', newline='') as stream:
         w = csv.DictWriter(stream, fieldnames=list(results[0]), delimiter='\t', lineterminator='\n')
         w.writeheader(); w.writerows(results)
-    np.savez(output/'covariances.npz', **{f'{lab}|{k}': v for lab, C in covs.items() for k, v in C.items() if k in ('shape', 'jackknife', 'photoz', 'adopted')})
-    summary = dict(schema='astrafek-s16a-primary-delta-sigma-fit-v1', science_measurement=True, new_query=False, measured_sha256=MEASURED_SHA,
+    np.savez(output/'covariances.npz', **{f'{lab}|{k}': v for lab, C in covs.items() for k, v in C.items() if k in ('shape', 'jackknife', 'photoz', 'adopted', 'lss', 'random')})
+    summary = dict(schema='astrafek-s16a-primary-delta-sigma-fit-v2', science_measurement=True, new_query=False, measured_sha256=MEASURED_SHA,
                    fit_bins=[(RADIAL_EDGES[k], RADIAL_EDGES[k+1]) for k in FIT_BINS], log10_mass_grid=[LOGM[0], LOGM[-1]],
-                   mass_definition='M200c, Msun (no h), flat LCDM H0=70 Om=0.3', fits=fits, cross_chi2_fit_range_adopted=chi_x,
+                   mass_definition='M200c, Msun (no h), flat LCDM H0=70 Om=0.3', fits=fits, cross_chi2_fit_range_adopted=chi_x, lss_from_randoms=lss_summary,
                    correlation_adopted_all={'matrix': (lambda Cm: (Cm/np.sqrt(np.outer(np.diag(Cm), np.diag(Cm)))).tolist())(
                        covs['all colours']['adopted'][np.ix_(FIT_BINS, FIT_BINS)])},
                    limitations=['Halo-to-halo/LSS excess on the diagonal only; jackknife with 11 groups is noisy.',
@@ -212,7 +267,7 @@ def run(output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('/home/kjhan/BACKUP/Astrafek/s16a_primary_delta_sigma_fit_20261127_01'))
+    parser.add_argument('--output', type=Path, default=Path('/home/kjhan/BACKUP/Astrafek/s16a_primary_delta_sigma_fit_20261127_02'))
     results, summary = run(parser.parse_args().output)
     u = 1e-12
     for r in results:
@@ -223,3 +278,11 @@ if __name__ == '__main__':
         print({k: v for k, v in f.items() if k != 'best_model'})
     print('cross chi2', summary['cross_chi2_fit_range_adopted'])
     print(np.round(np.array(summary['correlation_adopted_all']['matrix']), 2))
+    for lab, v in summary['lss_from_randoms'].items():
+        print(lab, {k: v[k] for k in ('n_random_discs', 'n_used_per_group', 'random_eigen_min_fit', 'cross_chi2_random')})
+        print(' random disc mean', np.round(np.array(v['random_disc_mean_t'])*u, 2), '+-', np.round(np.array(v['random_disc_sem_t'])*u, 2))
+        print(' corr random', np.round(np.array(v['corr_random_fit']), 2).tolist())
+        print(' corr lss', np.round(np.array(v['corr_lss_fit']), 2).tolist())
+    for r in results:
+        print(r['sample'][:14], r['r_lo'], r['r_hi'], 'se lss', round(r['se_lss']*u, 2), 'se randcov', round(r['se_random_cov']*u, 2),
+              'adopted', round(r['se_adopted']*u, 2), 'lss_x', round(r['lss_x_signed_se']*u, 2))

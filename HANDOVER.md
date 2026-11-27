@@ -8096,3 +8096,12 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
 - cross χ²(채택 공분산, dof 5): 모든 색 5.4, 파랑 0.7, 9307 제외 7.8.
 - 해석: 스택 질량 M200c ≈ 1.9×10¹⁴ M⊙(68%: 1.1–2.9×10¹⁴), 모형 선택(2-halo·miscentring·c)에 대한 변화는 ±0.03 dex로 통계 오차보다 훨씬 작다. 추가 빛 상한은 −0.05 dex, 9307 제외는 −0.12 dex(1σ 안). 프로파일이 평평해 c 자유 적합은 c 사전 하한으로 간다(외곽 1.5–3 Mpc가 NFW보다 높음). jackknife 공분산은 11그룹이라 불안정하고(Hartlap 0.4) 그 χ²가 커서 채택 공분산의 구간 간 LSS 상관 누락 가능성을 남긴다.
 - 한계: LSS/halo 간 초과는 대각만; 비축소 shear; boost 1·혼잡 손실 미보정; 질량–풍부도 산포·z 진화 무시; COSMOS seeing 전이 미시험.
+
+### 2026-11-27 random 디스크로 본 LSS 공분산과 외곽 초과 점검
+
+- 사용자 결정(2026-11-27, "오케이"). 새 조회 없음. `fit_s16a_primary_delta_sigma.py` v2(`375f4127…`), 출력 `/home/kjhan/BACKUP/Astrafek/s16a_primary_delta_sigma_fit_20261127_02/`. v1 결과(기준 적합 등)는 그대로 재현.
+- 방법: random 디스크별 ΔΣ(자기 정규화, 짝 렌즈의 photo-z response), 그룹 안 공분산(ddof 1)에서 디스크 자신의 shape noise를 빼 LSS 항으로 삼고, 렌즈 스택 가중치(그룹별 w_ls 비율)와 pooled random 가중치로 합침. 적합 구간 0.4–3 Mpc에서 모든 구간에 소스가 있는 디스크만 사용(그룹당 5–8개, 66개). 안쪽 구간은 마스크로 빈 디스크가 많아 계산 불가.
+- 결과: LSS 대각은 0.4–0.7 / 0.7–1 / 1–1.5 / 1.5–2 / 2–3 Mpc에서 부호 붙인 SE −20 / −1 / +9 / −8 / −4 M⊙/pc²(모든 색). 즉 random 디스크 산포는 shape noise와 맞고 LSS 초과는 검출되지 않는다. 이 공분산으로 적합하면 오차가 shape noise보다 작아져(log M 14.41 +0.12 −0.15, 4.9σ) 낙관적이고, cross χ²도 11.8/5로 커서 **채택하지 않는다**. 채택 공분산(shape + jackknife 대각 초과)은 유지; jackknife 초과(20–30%)는 random이 볼 수 없는 halo 간 차이 또는 jackknife 잡음으로 해석.
+- random 디스크 평균 ΔΣ(가법 계통 점검), 적합 구간: 3.9±12.4, −11.6±10.3, −2.9±6.1, −4.6±5.1, −4.0±3.2 → 0과 맞음.
+- 외곽 초과: 기준 최적 모형 대비 1.5–2 Mpc 48.5 vs 30.5(+0.95σ), 2–3 Mpc 30.7 vs 20.3(+0.8σ). 유의한 초과 아님. c 자유 적합이 c 하한으로 가는 것은 이 1σ 수준 평탄함 때문.
+- jackknife+Hartlap χ² 11.4/4는 11그룹 jackknife의 비대각 잡음으로 본다(random 디스크에서 구간 간 LSS 상관도 검출되지 않음).
