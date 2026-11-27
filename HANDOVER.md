@@ -8105,3 +8105,13 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
 - random 디스크 평균 ΔΣ(가법 계통 점검), 적합 구간: 3.9±12.4, −11.6±10.3, −2.9±6.1, −4.6±5.1, −4.0±3.2 → 0과 맞음.
 - 외곽 초과: 기준 최적 모형 대비 1.5–2 Mpc 48.5 vs 30.5(+0.95σ), 2–3 Mpc 30.7 vs 20.3(+0.8σ). 유의한 초과 아님. c 자유 적합이 c 하한으로 가는 것은 이 1σ 수준 평탄함 때문.
 - jackknife+Hartlap χ² 11.4/4는 11그룹 jackknife의 비대각 잡음으로 본다(random 디스크에서 구간 간 LSS 상관도 검출되지 않음).
+
+### 2026-11-27 주 정의 ΔΣ와 CAMIRA 질량–풍부도 관계(Murata et al. 2019) 비교
+
+- 사용자 결정(2026-11-27, "진행하시오."). 새 HSC 조회 없음. 환경: `/home/kjhan/miniconda3`에 colossus 1.4.0 설치(pip; Tinker 2008 질량 함수, Duffy 2008 c(M)로 200m→200c 변환).
+- 관계: Murata et al. 2019(PASJ 71, 107; arXiv:1904.07524) 식 14–17, Table 2 Planck 사후 중앙값을 논문 PDF에서 직접 확인: A 3.15(+0.07 −0.08), B 0.86, B_z −0.21, C_z 3.61, σ0 0.32, q −0.08, q_z 0.03, p_z 0.70; M_pivot 3×10¹⁴ h⁻¹ M⊙, z_pivot 0.6, M = M200m. Planck 값에서 h = 0.671(중성미자 무시).
+- `compare_s16a_primary_mass_richness.py`(`be3b22ac…`), 출력 `/home/kjhan/BACKUP/Astrafek/s16a_primary_mass_richness_20261127_01/summary.json`. 렌즈별 S23B N_mem·z_cl(목록 sha `5af05702…`)로 P(ln M | N, z) ∝ P(ln N | M, z)·dn/dlnM, 질량마다 M200c로 바꿔 적합과 같은 ogfkit 모형(NFW + 2-halo, H0 70)을 평균, 측정 가중치로 구간 평균.
+- 렌즈별 예상 log ⟨M200c⟩(M⊙): 14.09(9307, N 15.3) – 14.88(9828, N 61.6); 대부분 14.2–14.4. 적합 구간 가중 스택 예측 log ⟨M200c⟩ = 14.41, 측정 14.28 (+0.18 −0.25).
+- 0.4–3 Mpc 비교(채택 공분산): 예측 ΔΣ 96 / 69 / 48 / 33 / 22 vs 측정 69 / 31 / 28 / 49 / 31 M⊙/pc². χ² 2.67/5, 진폭 a = 0.93±0.26. A ±1σ: a 0.98 / 0.87; miscentring(f 0.68, σ 0.4 Mpc) 변형 a 1.05±0.29, χ² 2.00/5.
+- 해석: 측정은 Murata 관계와 1σ 안에서 맞다(진폭 0.93±0.26). 오차 28%라 관계를 검정하는 힘은 약하다.
+- 한계: S23B 풍부도를 S16A CAMIRA 척도와 같다고 가정(미검증); A 오차만 전파(표에 공분산 없음); 관계(Planck)와 모형(H0 70, Om 0.3) 우주론 차 무시; Murata 자체 miscentring 모형 대신 고정 Rayleigh 변형만.
