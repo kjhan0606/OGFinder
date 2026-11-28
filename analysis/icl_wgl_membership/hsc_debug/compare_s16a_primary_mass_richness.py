@@ -57,6 +57,25 @@ def p_lnN(lnN, M, z, par):
     return np.exp(-0.5*((lnN-mean)/sig)**2)/sig
 
 
+def set_relation_cosmology():
+    ccosmo.setCosmology('murata19_planck', dict(flat=True, H0=100*H_M, Om0=1-OL, Ob0=OBH2/H_M**2, sigma8=0.831, ns=0.9645))
+
+
+def lens_profile(cosmo, zl, N, par=MURATA, miscenter=False):
+    """DeltaSigma(RGRID) averaged over P(M200c | N, z) of one lens, and mass summaries."""
+    Mh = np.exp(LNM)
+    post = p_lnN(np.log(N), Mh, zl, par)*mass_function.massFunction(Mh, zl, mdef='200m', model='tinker08', q_out='dndlnM')
+    post /= post.sum()
+    keep = post > 1e-6*post.max()
+    m200c_h = np.array([mass_adv.changeMassDefinitionCModel(m, zl, '200m', '200c', c_model='duffy08')[0] for m in Mh[keep]])
+    m200c = m200c_h/H_M
+    hm = HaloModel(cosmo, zl, RGRID, two_halo=True, miscenter=miscenter, f_cen=0.68, sigma_off=0.4)
+    prof = sum(w*hm.profiles(m, float(cosmo.duffy_c(m, zl)))[1] for w, m in zip(post[keep]/post[keep].sum(), m200c))
+    info = dict(z_cl=zl, n_mem=N, mean_M200m_h=float((post*Mh).sum()), mean_M200c=float((post[keep]/post[keep].sum()*m200c).sum()),
+                median_log10_M200c=float(np.log10(np.interp(0.5, np.cumsum(post[keep])/post[keep].sum(), m200c))))
+    return prof, info
+
+
 def run(output):
     if output.exists():
         raise FileExistsError(output)
@@ -67,7 +86,7 @@ def run(output):
         if not line.startswith('#'):
             f = line.split()
             cat[f'S23B_{f[0]}'] = dict(z_cl=float(f[4]), n_mem=float(f[5]))
-    ccosmo.setCosmology('murata19_planck', dict(flat=True, H0=100*H_M, Om0=1-OL, Ob0=OBH2/H_M**2, sigma8=0.831, ns=0.9645))
+    set_relation_cosmology()
     cosmo = Cosmology()
     S = load_primary(cosmo)
     data, groups, lens_ids, lens_resp, nb = (S[k] for k in ('data', 'groups', 'lens_ids', 'lens_resp', 'nb'))
@@ -79,7 +98,6 @@ def run(output):
     with (FIT/'profile_errors.tsv').open() as stream:
         ref_t = np.array([float(r['delta_sigma_t']) for r in csv.DictReader(stream, delimiter='\t') if r['sample'] == 'all colours'])
     y = ref_t[FIT_BINS]
-    Mh = np.exp(LNM)
     per_lens = {}
 
     def predict(par, miscenter=False, nscale=1.0):
@@ -89,15 +107,7 @@ def run(output):
             zl, N = cat[g]['z_cl'], cat[g]['n_mem']/nscale
             if abs(zl-lens_resp[g]['lens_z']) > 1e-6:
                 raise ValueError('lens z differs from CAMIRA z_cl '+g)
-            post = p_lnN(np.log(N), Mh, zl, par)*mass_function.massFunction(Mh, zl, mdef='200m', model='tinker08', q_out='dndlnM')
-            post /= post.sum()
-            keep = post > 1e-6*post.max()
-            m200c_h = np.array([mass_adv.changeMassDefinitionCModel(m, zl, '200m', '200c', c_model='duffy08')[0] for m in Mh[keep]])
-            m200c = m200c_h/H_M
-            hm = HaloModel(cosmo, zl, RGRID, two_halo=True, miscenter=miscenter, f_cen=0.68, sigma_off=0.4)
-            prof = sum(w*hm.profiles(m, float(cosmo.duffy_c(m, zl)))[1] for w, m in zip(post[keep]/post[keep].sum(), m200c))
-            info[g] = dict(z_cl=zl, n_mem=N, mean_M200m_h=float((post*Mh).sum()), mean_M200c=float((post[keep]/post[keep].sum()*m200c).sum()),
-                           median_log10_M200c=float(np.log10(np.interp(0.5, np.cumsum(post[keep])/post[keep].sum(), m200c))))
+            prof, info[g] = lens_profile(cosmo, zl, N, par, miscenter)
             d = data[lens_ids[g]]
             sel = (d['bin'] >= 0) & (d['bin'] < nb)
             v = np.interp(np.log(d['rprop'][sel]), np.log(RGRID), prof)

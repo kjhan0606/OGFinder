@@ -44,21 +44,9 @@ RGRID = np.logspace(-2, np.log10(4.0), 160)
 EXTRA_LIGHT = {3: 0.76, 4: 0.90, 5: 0.90}
 
 
-def run(output):
-    if output.exists():
-        raise FileExistsError(output)
-    if sha(MEASURED) != MEASURED_SHA:
-        raise ValueError('measurement table changed')
-    with MEASURED.open() as stream:
-        measured = list(csv.DictReader(stream, delimiter='\t'))
-    cosmo = Cosmology()
-    S = load_primary(cosmo)
-    data, groups, lens_ids, new_rand, lens_resp, responses, nb = (S[k] for k in
-        ('data', 'groups', 'lens_ids', 'new_rand', 'lens_resp', 'responses', 'nb'))
-    rng = np.random.default_rng(SEED)
-    boot = [{g: responses(lens_resp[g]['lens_z'], idx)[0] for g in groups} for idx in (rng.integers(0, S['nC'], S['nC']) for _ in range(BOOT))]
-    samples = {'all colours': (groups, 'all'), 'blue': (groups, 'blue'), f'all colours, no {OUTLIER}': ([g for g in groups if g != OUTLIER], 'all')}
-
+def sample_covariances(S, samples, boot, measured=None):
+    """Per-sample DeltaSigma, covariances (shape, jackknife, photo-z, adopted, LSS, random) and profile rows."""
+    data, groups, lens_ids, new_rand, lens_resp, nb = (S[k] for k in ('data', 'groups', 'lens_ids', 'new_rand', 'lens_resp', 'nb'))
     def pairs(gs, cname):
         """Per-pair arrays for the lens and random sides of the sample."""
         out = []
@@ -90,14 +78,15 @@ def run(output):
             np.add.at(t, p['bin'], a*p['et']); np.add.at(x, p['bin'], a*p['ex'])
         return t, x
     base_resp = {g: lens_resp[g]['primary_response'] for g in groups}
-    results, fits, covs = [], [], {}
+    results, covs = [], {}
     for label, (gs, cname) in samples.items():
         P = pairs(gs, cname)
         A, mult = coefficients(P, gs, base_resp)
         t, x = vector(P, A)
-        ref = [r for r in measured if r['sample'] == label]
-        if not np.allclose(t, [float(r['delta_sigma_t']) for r in ref], rtol=1e-9, atol=1e-3):
-            raise ValueError('linear estimator does not reproduce the measurement: '+label)
+        if measured is not None:
+            ref = [r for r in measured if r['sample'] == label]
+            if not np.allclose(t, [float(r['delta_sigma_t']) for r in ref], rtol=1e-9, atol=1e-3):
+                raise ValueError('linear estimator does not reproduce the measurement: '+label)
         # shape noise, shared sources once
         ids = np.concatenate([p['ids'] for p in P]); _, inv = np.unique(ids, return_inverse=True)
         phi = np.concatenate([p['phi'] for p in P]); b = np.concatenate([p['bin'] for p in P]); a = np.concatenate(A)
@@ -174,6 +163,26 @@ def run(output):
             k = int(np.searchsorted(RADIAL_EDGES, row['r_lo']))
             row.update(se_lss=float(np.sign(Clss[k, k])*np.sqrt(abs(Clss[k, k]))), se_random_cov=float(np.sqrt(max(Crand[k, k], 0))),
                        se_x_random_cov=float(np.sqrt(max(Crand[nb+k, nb+k], 0))), lss_x_signed_se=float(np.sign(Clss[nb+k, nb+k])*np.sqrt(abs(Clss[nb+k, nb+k]))))
+    return results, covs
+
+
+def run(output):
+    if output.exists():
+        raise FileExistsError(output)
+    if sha(MEASURED) != MEASURED_SHA:
+        raise ValueError('measurement table changed')
+    with MEASURED.open() as stream:
+        measured = list(csv.DictReader(stream, delimiter='\t'))
+    cosmo = Cosmology()
+    S = load_primary(cosmo)
+    data, groups, lens_ids, new_rand, lens_resp, responses, nb = (S[k] for k in
+        ('data', 'groups', 'lens_ids', 'new_rand', 'lens_resp', 'responses', 'nb'))
+    rng = np.random.default_rng(SEED)
+    boot = [{g: responses(lens_resp[g]['lens_z'], idx)[0] for g in groups} for idx in (rng.integers(0, S['nC'], S['nC']) for _ in range(BOOT))]
+    samples = {'all colours': (groups, 'all'), 'blue': (groups, 'blue'), f'all colours, no {OUTLIER}': ([g for g in groups if g != OUTLIER], 'all')}
+
+    results, covs = sample_covariances(S, samples, boot, measured)
+    fits = []
     # model: per lens pairs in fit bins
     models = {}
 
