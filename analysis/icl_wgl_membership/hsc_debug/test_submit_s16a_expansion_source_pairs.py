@@ -49,3 +49,54 @@ def test_plan_verifies_and_submit_refuses(part):
     assert r.returncode == 1
     assert ('not the exact approved' if s.APPROVED_SHA[part] is None else 'explicit user approval') in r.stderr
     assert (q.OUTPUT[part]/'results').exists() == had
+
+
+import csv
+import io
+import math
+
+C = [dict(center_id='LC-S23B_1', role='lens', ra_deg=150.0, dec_deg=2.0, radius_arcsec=550.0),
+     dict(center_id='RX-aaaa', role='random', ra_deg=151.0, dec_deg=2.0, radius_arcsec=670.0),
+     dict(center_id='RX-bbbb', role='random', ra_deg=152.0, dec_deg=2.0, radius_arcsec=670.0)]
+
+
+def payload(rows, n_matched=None):
+    stream = io.StringIO(); w = csv.writer(stream); w.writerow(q.PAIR_COLUMNS)
+    per = {}
+    for cid, _, _ in rows:
+        per[cid] = per.get(cid, 0)+1
+    for cid, off, obj in rows:
+        c = next(x for x in C if x['center_id'] == cid)
+        ra = c['ra_deg']+off/3600/math.cos(math.radians(c['dec_deg']))
+        w.writerow([cid, obj, repr(ra), repr(c['dec_deg']), 0.1, -0.1, 0.3, 0.4, 2.0, -0.1, 0.0, 0.0,
+                    per[cid] if n_matched is None else n_matched, len(rows)])
+    return stream.getvalue().encode()
+
+
+def check(tmp_path, rows, **kw):
+    f = tmp_path/'p.csv'; f.write_bytes(payload(rows, **kw))
+    return s.validate_pairs(f, dict(centres=C, row_limit_per_centre=5))
+
+
+def test_empty_random_is_listed(tmp_path):
+    v = check(tmp_path, [('LC-S23B_1', 10.0, 11), ('RX-aaaa', 600.0, 11)])
+    assert v['empty_centres'] == ['RX-bbbb'] and v['rows_by_centre'] == {'LC-S23B_1': 1, 'RX-aaaa': 1, 'RX-bbbb': 0}
+
+
+@pytest.mark.parametrize('kind', ['empty_lens', 'outside', 'n_matched', 'limit'])
+def test_refusals(tmp_path, kind):
+    rows, kw = [('LC-S23B_1', 10.0, 11), ('RX-aaaa', 600.0, 11)], {}
+    if kind == 'empty_lens':
+        rows = rows[1:]
+    elif kind == 'outside':
+        rows[0] = ('LC-S23B_1', 551.0, 11)
+    elif kind == 'n_matched':
+        kw = dict(n_matched=3)
+    else:
+        rows += [('RX-aaaa', 1.0, 20+i) for i in range(5)]
+    with pytest.raises(ValueError):
+        check(tmp_path, rows, **kw)
+
+
+def test_pilot_fetch_uses_this_validator():
+    assert q and s.sr.VALIDATORS['pairs'] is s.validate_pairs
