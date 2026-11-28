@@ -8211,3 +8211,21 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
 - 구역(scipy 1.18.0 kmeans2 seed 1): 렌즈 3–20, random 4–47.
 - Q2 전 점검: 렌즈 3 Mpc 반경 7.80–11.23′(중앙값 8.79′) → 67개 렌즈는 바깥 구간이 random 원판(8.79′) 밖. 11.23′로 넓히면 random FDFC 최소 0.84(< 0.95가 19개), random끼리 겹침 81쌍, random–렌즈 겹침 26건.
 - 행 추정(2026-11-11 count, 90번째 백분위 밀도 25.0/arcmin²): 렌즈 쌍 665,028행(약 126 MB), random 쌍 8.79′ 160만행(약 306 MB) / 11.23′ 262만행(약 499 MB).
+
+### 2026-11-28 Q2(source 쌍) 계획 7개(제출 전)
+
+- 사용자 결정(2026-11-28, "승인", A안): 선택은 그대로, 렌즈는 자기 z의 3 Mpc, random은 가장 큰 렌즈 반경(673.5″ = 11.23′)까지 조회. inner random 점은 받지 않는다(적합이 0.4 Mpc부터).
+- 질의: pilot 쌍 질의(plan _02, 고친 weight 식별자) 그대로, 2026-11-26 random source 계획과 같은 감싸기(중심별 n_matched, 배치 n_batch, 중심당 LIMIT 20,000). 배치당 렌즈 8개 / random 5개.
+- 렌즈 행 추정 = 2026-11-11 count(pilot 11개에서 받은 쌍 행과 정확히 같음), random = 완전 FDFC × pilot 최대 밀도 27.6/arcmin²(상한). 행당 190 B.
+
+| part | 중심 | 배치 | 추정 행 | 추정 MB | plan sha256 |
+|---|---|---|---|---|---|
+| lens_1 | 68 | 9 | 326,839 | 62.1 | `8bdc5694fc3a52fe98d9c80a1111984539341deae0edd7087bacc474d3bd3c96` |
+| lens_2 | 67 | 9 | 338,189 | 64.3 | `fdd2020dee0e42fd348a3a8c1fda736640767b4e888a9ed964893e26c6db1add` |
+| random_1 | 53 | 11 | ≤ 579,025 | ≤ 110.0 | `10dae754a3dd5911b26614a55395cac63137bd4b215f5b8a09c9483603520531` |
+| random_2 | 53 | 11 | ≤ 579,025 | ≤ 110.0 | `965e6bf4dfaf6bcf76e7c0014853d243cb1756df858236630e2ef2b513d136de` |
+| random_3 | 53 | 11 | ≤ 579,025 | ≤ 110.0 | `f0ac5d3f30b77f58836620e546c5c77e77b34184edefb747a4e2ca599664f713` |
+| random_4 | 53 | 11 | ≤ 579,025 | ≤ 110.0 | `edcb3f6a0971ca137bebe660e41402ddd4100cb1dd616effa2d3372a1d2721e4` |
+| random_5 | 53 | 11 | ≤ 579,025 | ≤ 110.0 | `fb871a44c8effaf8fed0a5c0df4ba4f3ed75a420a8f570a7bcaab0459107f017` |
+
+- 계획 디렉터리 `/gpfs/kjhan/Astrafek/data/sample_800_2026-10-13/s16a_expansion_pairs_{part}_plan_2026-11-28_01`. 코드 `prepare_s16a_expansion_source_pairs.py`(`f3d16300`), 수신기 `submit_s16a_expansion_source_pairs.py`(`a332b5b1`, `APPROVED_SHA` 모두 None; 쌍 검사는 `submit_s16a_random_source_rows.validate_pairs` 재사용), 테스트(`8309a661`) 포함 37개 통과.
