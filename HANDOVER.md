@@ -8179,3 +8179,13 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
 - 렌즈별 a(Murata 대비): 9828 1.38±0.45, 9131 1.44±0.60, 10600 0.35±0.68, 6290 1.15±0.94, 9307 4.68±1.56, 8206 5.3±2.3(2구간), 나머지 −0.7–0.7(오차 0.8–2.6).
 - 해석: 기준 사전 등록 결과는 풍부도를 고정했을 때 ICL이 렌즈 질량을 더 알려준다는 증거가 없다(b = +0.12, 68% 상한 약 +0.5, 표준화 ICL 1단위당 진폭 비율). 앞 절 중앙값 분할의 2σ 차는 두 반쪽이 독립이라는 가정과 스택 가중에서 온 것으로 보이며 이 동시 적합에서 재현되지 않는다. 낮은 지원 렌즈를 다루는 방식에 따라 b가 +1.7까지 바뀌지만 그 신호는 9307 하나에 기댄다.
 - 한계: x의 측정 잡음 미전파(b를 0 쪽으로 감쇠), 고유 산포는 Murata 중앙값 매개변수로 고정, LSS 생략, 필터별 표준화, 주 정의 한계 승계.
+
+### 2026-11-28 표본 확장 Q1(footprint) 조회 계획(제출 전)
+
+- 사용자 결정(2026-11-28, "승인"): (1) 새 렌즈 = S23B ICL 쌍 표에서 3 Mpc 안 S16A shape source ≥ 1,000(2026-11-11 count 조회)이고 기존 11개가 아닌 135개(i 118, i2 17; 모두 z 0.3–0.6, ICL 안쪽 지원 중앙값 0.15, < 0.1이 51개); (2) 공용 random 원판 약 300개를 받아 렌즈마다 그 z의 Σcrit으로 재사용(jackknife는 공간 구역 단위로 바뀜); (3) Q1 계획부터 작성.
+- 계획 두 개(각 128 MiB 상한 아래, 미제출, `APPROVED_SHA` None):
+  - FDFC 격자 `/gpfs/kjhan/Astrafek/data/sample_800_2026-10-13/s16a_expansion_fdfc_tiles_plan_2026-11-28_01`, plan `25d91b61bf0def7c82b79afb1a5bb00a94a7459dcf823143ab6450a86b60cf9c`. 019c8228과 같은 집계(셀별 primary 수, FDFC 참, NULL), 전역 격자(Dec 1′, RA는 1° Dec 띠마다 1′/cos 띠 중심).
+  - 얇게 한 random 점 `…/s16a_expansion_random_tiles_plan_2026-11-28_01`, plan `aa7d1f3c4cdf32e84683e86d193283637f65a99a486c4fc022abae947ceb36d8`. cdd04062와 같은 열, iadjust_density < 0.0008(3 Mpc 원판당 약 25점).
+  - 둘 다 서로 겹치지 않는 반열린 1° Dec × 2° RA 칸 275개(새 렌즈 90′ 원뿔에 닿는 칸, 514.8 deg²). 칸당 한 배치, 계획당 275 CAS 작업. 전 칸이 footprint 안이라는 상한: FDFC 185만 칸 76.0 MB, random 20.9만 행 90.3 MB. footprint 밖은 비어 돌아오므로 실제는 더 작다.
+- 코드: `prepare_s16a_expansion_footprint.py`(`f3c850da…`), 수신기 `submit_s16a_expansion_footprint.py`(`39f27226…`; 칸 상자·전역 셀 범위·얇게 하기 문턱·서버 창 합계·LIMIT 도달 거부, 빈 칸 허용), 테스트 `test_submit_s16a_expansion_footprint.py`(`1ad2023b…`) 포함 25개 통과. SQL은 서버에서 아직 시험하지 않음(첫 배치가 호환성 점검, 오류 시 정지).
+- 받은 뒤(로컬): 11개 렌즈 영역에서 옛 격자와 칸 단위 비교 후 수락; 공용 random 원판 선택(FDFC ≥ 0.95, CAMIRA R_c 2 Mpc, 렌즈·원판 비중첩, 반경은 렌즈 z 중앙값의 3 Mpc); 공간 jackknife 구역 고정; 그다음 Q2(source 쌍) 계획.
