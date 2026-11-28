@@ -23,7 +23,14 @@ from submit_s16a_random_source_rows import fetch_batch, validate_pairs
 import prepare_s16a_expansion_source_pairs as q
 from prepare_s23b_s16a_quality_supplement import CAP, require
 
-APPROVED_SHA = {k: None for k in q.PARTS}
+APPROVED_SHA = {  # user approved 2026-11-28 ("승인")
+    'lens_1': '8bdc5694fc3a52fe98d9c80a1111984539341deae0edd7087bacc474d3bd3c96',
+    'lens_2': 'fdd2020dee0e42fd348a3a8c1fda736640767b4e888a9ed964893e26c6db1add',
+    'random_1': '10dae754a3dd5911b26614a55395cac63137bd4b215f5b8a09c9483603520531',
+    'random_2': '965e6bf4dfaf6bcf76e7c0014853d243cb1756df858236630e2ef2b513d136de',
+    'random_3': 'f0ac5d3f30b77f58836620e546c5c77e77b34184edefb747a4e2ca599664f713',
+    'random_4': 'edcb3f6a0971ca137bebe660e41402ddd4100cb1dd616effa2d3372a1d2721e4',
+    'random_5': 'fb871a44c8effaf8fed0a5c0df4ba4f3ed75a420a8f570a7bcaab0459107f017'}
 SCHEMA = 'astrafek-s16a-expansion-source-pairs-receipt-v1'
 
 
