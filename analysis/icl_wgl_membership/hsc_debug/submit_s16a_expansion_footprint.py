@@ -30,7 +30,8 @@ from prepare_s16a_expansion_footprint import ADJUST_MAX, OUTPUT, OUTPUT_COLUMNS,
 from prepare_s23b_s16a_quality_supplement import CAP, require
 from s16a_y1_source_contract import boolean
 
-APPROVED_SHA = dict(fdfc=None, random=None)  # set only after the user approves the exact plan hash
+APPROVED_SHA = dict(fdfc='25d91b61bf0def7c82b79afb1a5bb00a94a7459dcf823143ab6450a86b60cf9c',
+                    random='aa7d1f3c4cdf32e84683e86d193283637f65a99a486c4fc022abae947ceb36d8')  # user approved 2026-11-28
 SCHEMA = 'astrafek-s16a-expansion-footprint-receipt-v1'
 POLL_SECONDS = 20
 
