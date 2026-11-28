@@ -8200,3 +8200,6 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
   - 원판 87개(렌즈 11 + random 76) 모두 새 격자에 완전히 들어감. FDFC 비율 차 평균 −0.0003, rms 0.0034, 최대 0.015. 0.95 문턱을 넘나드는 원판 2개(RC-d3fa3747… 0.953→0.942, RC-89d20d82… 0.954→0.943).
   - 해석(검증하지 않은 추정): 불일치는 칸 원점 차이에서 오는 경계 칸 효과로 보이며, 0.95 판정에는 약 ±0.01의 이산화 잡음이 있다.
 - 상태 pending_user_acceptance. 수락하면 공용 random 선택은 새 격자만 쓴다.
+- 사용자 수락(2026-11-28, "승인"): 새 전역 격자 수락, 기록 `/home/kjhan/BACKUP/Astrafek/s16a_expansion_fdfc_acceptance_20261128_01/user_acceptance.json`. 공용 random은 이 격자만 쓰고(FDFC ≥ 0.95), 기존 76개는 다시 고르지 않는다.
+- 공용 random 가능성 점검(구속력 없음, scratchpad 스크립트, 결과 미고정): 반경 3 Mpc at z 중앙값 0.4405 = 8.79′. Q1 점 141,964 → inner·primary 102,056 → 렌즈 146개 원판과 비중첩 91,508 → CAMIRA(S16A wide + S20A + S23B wide_sm) 원판 가장자리에서 2 Mpc 안 군집 없음 19,882 → sha256(object_id) 순서로 서로 비중첩 + FDFC ≥ 0.95 탐욕 선택 265개(목표 약 300 미달). 필드별 XMM 49, GAMA09 91, WIDE12 13, GAMA15+HECTOMAP 75, VVDS 37. CAMIRA 조건이 가장 크게 줄인다(78%).
+- jackknife 후보: 135개 렌즈 단위벡터 k-means(seed 1). K = 15면 구역당 렌즈 3–20, random 4–48(모든 구역 ≥ 3); K = 20, 25에서는 random 0개 구역이 생긴다.
