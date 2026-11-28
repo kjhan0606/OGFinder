@@ -61,8 +61,8 @@ def set_relation_cosmology():
     ccosmo.setCosmology('murata19_planck', dict(flat=True, H0=100*H_M, Om0=1-OL, Ob0=OBH2/H_M**2, sigma8=0.831, ns=0.9645))
 
 
-def lens_profile(cosmo, zl, N, par=MURATA, miscenter=False):
-    """DeltaSigma(RGRID) averaged over P(M200c | N, z) of one lens, and mass summaries."""
+def lens_profile(cosmo, zl, N, par=MURATA, miscenter=False, samples=False):
+    """DeltaSigma(RGRID) averaged over P(M200c | N, z) of one lens, and mass summaries (samples: also weights and per-mass profiles)."""
     Mh = np.exp(LNM)
     post = p_lnN(np.log(N), Mh, zl, par)*mass_function.massFunction(Mh, zl, mdef='200m', model='tinker08', q_out='dndlnM')
     post /= post.sum()
@@ -70,9 +70,13 @@ def lens_profile(cosmo, zl, N, par=MURATA, miscenter=False):
     m200c_h = np.array([mass_adv.changeMassDefinitionCModel(m, zl, '200m', '200c', c_model='duffy08')[0] for m in Mh[keep]])
     m200c = m200c_h/H_M
     hm = HaloModel(cosmo, zl, RGRID, two_halo=True, miscenter=miscenter, f_cen=0.68, sigma_off=0.4)
-    prof = sum(w*hm.profiles(m, float(cosmo.duffy_c(m, zl)))[1] for w, m in zip(post[keep]/post[keep].sum(), m200c))
+    wk = post[keep]/post[keep].sum()
+    profs = [hm.profiles(m, float(cosmo.duffy_c(m, zl)))[1] for m in m200c]
+    prof = sum(w*p for w, p in zip(wk, profs))
     info = dict(z_cl=zl, n_mem=N, mean_M200m_h=float((post*Mh).sum()), mean_M200c=float((post[keep]/post[keep].sum()*m200c).sum()),
                 median_log10_M200c=float(np.log10(np.interp(0.5, np.cumsum(post[keep])/post[keep].sum(), m200c))))
+    if samples:
+        return prof, info, wk, profs
     return prof, info
 
 

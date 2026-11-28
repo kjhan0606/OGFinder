@@ -44,45 +44,52 @@ RGRID = np.logspace(-2, np.log10(4.0), 160)
 EXTRA_LIGHT = {3: 0.76, 4: 0.90, 5: 0.90}
 
 
+def pairs(S, gs, cname):
+    """Per-pair arrays for the lens and random sides of the sample."""
+    data, lens_ids, new_rand, nb = S['data'], S['lens_ids'], S['new_rand'], S['nb']
+    out = []
+    for side, cids in (('lens', [lens_ids[g] for g in gs]), ('random', [r for g in gs for r in new_rand[g]])):
+        for c in cids:
+            d = data[c]
+            sel = (d['bin'] >= 0) & (d['bin'] < nb) & ((d['gi'] <= S['t1']) if cname == 'blue' else True)
+            gl = next(g for g in gs if c == lens_ids[g] or c in new_rand[g])
+            out.append(dict(side=side, group=gl, cid=c, **{k: d[k][sel] for k in ('ids', 'phi', 'bin', 'et', 'ex', 'sinv', 'wls', 'm', 'rms', 'sig', 'rprop')}))
+    return out
+
+
+def coefficients(S, P, gs, resp):
+    """a_p with DeltaSigma_k = sum a_p e_t,p (tangential), per side normalisation and stacked multiplier."""
+    nb = S['nb']
+    norm, wl = {}, np.zeros((len(gs), nb))
+    for side in ('lens', 'random'):
+        w = np.zeros(nb); wm = np.zeros(nb); wr = np.zeros(nb)
+        for p in P:
+            if p['side'] == side:
+                np.add.at(w, p['bin'], p['wls']); np.add.at(wm, p['bin'], p['wls']*p['m']); np.add.at(wr, p['bin'], p['wls']*p['rms']**2)
+                if side == 'lens':
+                    np.add.at(wl[gs.index(p['group'])], p['bin'], p['wls'])
+        norm[side] = 2*(1-wr/np.where(w > 0, w, 1))*(1+wm/np.where(w > 0, w, 1))*w
+    mult = np.array([1/stack_photoz_response([resp[g] for g in gs], wl[:, k])['response'] if wl[:, k].sum() > 0 else np.nan for k in range(nb)])
+    return [(mult*(1 if p['side'] == 'lens' else -1)/norm[p['side']])[p['bin']]*p['wls']/p['sinv'] for p in P], mult
+
+
+def vector(S, P, A):
+    nb = S['nb']
+    t, x = np.zeros(nb), np.zeros(nb)
+    for p, a in zip(P, A):
+        np.add.at(t, p['bin'], a*p['et']); np.add.at(x, p['bin'], a*p['ex'])
+    return t, x
+
+
 def sample_covariances(S, samples, boot, measured=None):
     """Per-sample DeltaSigma, covariances (shape, jackknife, photo-z, adopted, LSS, random) and profile rows."""
     data, groups, lens_ids, new_rand, lens_resp, nb = (S[k] for k in ('data', 'groups', 'lens_ids', 'new_rand', 'lens_resp', 'nb'))
-    def pairs(gs, cname):
-        """Per-pair arrays for the lens and random sides of the sample."""
-        out = []
-        for side, cids in (('lens', [lens_ids[g] for g in gs]), ('random', [r for g in gs for r in new_rand[g]])):
-            for c in cids:
-                d = data[c]
-                sel = (d['bin'] >= 0) & (d['bin'] < nb) & ((d['gi'] <= S['t1']) if cname == 'blue' else True)
-                gl = next(g for g in gs if c == lens_ids[g] or c in new_rand[g])
-                out.append(dict(side=side, group=gl, cid=c, **{k: d[k][sel] for k in ('ids', 'phi', 'bin', 'et', 'ex', 'sinv', 'wls', 'm', 'rms', 'sig', 'rprop')}))
-        return out
-
-    def coefficients(P, gs, resp):
-        """a_p with DeltaSigma_k = sum a_p e_t,p (tangential), per side normalisation and stacked multiplier."""
-        norm, wl = {}, np.zeros((len(gs), nb))
-        for side in ('lens', 'random'):
-            w = np.zeros(nb); wm = np.zeros(nb); wr = np.zeros(nb)
-            for p in P:
-                if p['side'] == side:
-                    np.add.at(w, p['bin'], p['wls']); np.add.at(wm, p['bin'], p['wls']*p['m']); np.add.at(wr, p['bin'], p['wls']*p['rms']**2)
-                    if side == 'lens':
-                        np.add.at(wl[gs.index(p['group'])], p['bin'], p['wls'])
-            norm[side] = 2*(1-wr/np.where(w > 0, w, 1))*(1+wm/np.where(w > 0, w, 1))*w
-        mult = np.array([1/stack_photoz_response([resp[g] for g in gs], wl[:, k])['response'] if wl[:, k].sum() > 0 else np.nan for k in range(nb)])
-        return [(mult*(1 if p['side'] == 'lens' else -1)/norm[p['side']])[p['bin']]*p['wls']/p['sinv'] for p in P], mult
-
-    def vector(P, A):
-        t, x = np.zeros(nb), np.zeros(nb)
-        for p, a in zip(P, A):
-            np.add.at(t, p['bin'], a*p['et']); np.add.at(x, p['bin'], a*p['ex'])
-        return t, x
     base_resp = {g: lens_resp[g]['primary_response'] for g in groups}
     results, covs = [], {}
     for label, (gs, cname) in samples.items():
-        P = pairs(gs, cname)
-        A, mult = coefficients(P, gs, base_resp)
-        t, x = vector(P, A)
+        P = pairs(S, gs, cname)
+        A, mult = coefficients(S, P, gs, base_resp)
+        t, x = vector(S, P, A)
         if measured is not None:
             ref = [r for r in measured if r['sample'] == label]
             if not np.allclose(t, [float(r['delta_sigma_t']) for r in ref], rtol=1e-9, atol=1e-3):
@@ -100,14 +107,14 @@ def sample_covariances(S, samples, boot, measured=None):
         for drop in gs:
             g2 = [g for g in gs if g != drop]
             P2 = [p for p in P if p['group'] != drop]
-            A2, _ = coefficients(P2, g2, base_resp)
-            reps.append(np.r_[vector(P2, A2)])
+            A2, _ = coefficients(S, P2, g2, base_resp)
+            reps.append(np.r_[vector(S, P2, A2)])
         reps = np.array(reps); n = len(gs)
         Cjk = (n-1)/n*(reps-reps.mean(0)).T @ (reps-reps.mean(0))
         raw_t, raw_x = t/mult, x/mult
         breps = []
         for bb in boot:
-            _, mb = coefficients(P, gs, bb)
+            _, mb = coefficients(S, P, gs, bb)
             breps.append(np.r_[raw_t*mb, raw_x*mb])
         breps = np.array(breps)
         Cpz = np.cov(breps.T, ddof=1)
