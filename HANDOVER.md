@@ -8203,3 +8203,11 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
 - 사용자 수락(2026-11-28, "승인"): 새 전역 격자 수락, 기록 `/home/kjhan/BACKUP/Astrafek/s16a_expansion_fdfc_acceptance_20261128_01/user_acceptance.json`. 공용 random은 이 격자만 쓰고(FDFC ≥ 0.95), 기존 76개는 다시 고르지 않는다.
 - 공용 random 가능성 점검(구속력 없음, scratchpad 스크립트, 결과 미고정): 반경 3 Mpc at z 중앙값 0.4405 = 8.79′. Q1 점 141,964 → inner·primary 102,056 → 렌즈 146개 원판과 비중첩 91,508 → CAMIRA(S16A wide + S20A + S23B wide_sm) 원판 가장자리에서 2 Mpc 안 군집 없음 19,882 → sha256(object_id) 순서로 서로 비중첩 + FDFC ≥ 0.95 탐욕 선택 265개(목표 약 300 미달). 필드별 XMM 49, GAMA09 91, WIDE12 13, GAMA15+HECTOMAP 75, VVDS 37. CAMIRA 조건이 가장 크게 줄인다(78%).
 - jackknife 후보: 135개 렌즈 단위벡터 k-means(seed 1). K = 15면 구역당 렌즈 3–20, random 4–48(모든 구역 ≥ 3); K = 20, 25에서는 random 0개 구역이 생긴다.
+
+### 2026-11-28 공용 random 265개와 jackknife 구역 고정
+
+- 사용자 승인(2026-11-28, "승인"): 가능성 점검의 규칙 그대로 265개, jackknife K = 15.
+- `select_s16a_expansion_random_centres.py` → `/home/kjhan/BACKUP/Astrafek/s16a_expansion_random_selection_20261128_02/`(summary `803ad7c8…`, selected_centres `43ab8e14…`, lens_regions `09d7cc8b…`). 단계별 수는 가능성 점검과 같다(141,964 → 102,056 → 91,508 → 19,882 → 265). `_01`은 lens_regions 반경 열이 `np.float64(...)` 문자열로 써진 버전으로 폐기(중심은 동일); 디렉터리 삭제는 사용자에게 맡김.
+- 구역(scipy 1.18.0 kmeans2 seed 1): 렌즈 3–20, random 4–47.
+- Q2 전 점검: 렌즈 3 Mpc 반경 7.80–11.23′(중앙값 8.79′) → 67개 렌즈는 바깥 구간이 random 원판(8.79′) 밖. 11.23′로 넓히면 random FDFC 최소 0.84(< 0.95가 19개), random끼리 겹침 81쌍, random–렌즈 겹침 26건.
+- 행 추정(2026-11-11 count, 90번째 백분위 밀도 25.0/arcmin²): 렌즈 쌍 665,028행(약 126 MB), random 쌍 8.79′ 160만행(약 306 MB) / 11.23′ 262만행(약 499 MB).
