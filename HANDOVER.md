@@ -8189,3 +8189,14 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
   - 둘 다 서로 겹치지 않는 반열린 1° Dec × 2° RA 칸 275개(새 렌즈 90′ 원뿔에 닿는 칸, 514.8 deg²). 칸당 한 배치, 계획당 275 CAS 작업. 전 칸이 footprint 안이라는 상한: FDFC 185만 칸 76.0 MB, random 20.9만 행 90.3 MB. footprint 밖은 비어 돌아오므로 실제는 더 작다.
 - 코드: `prepare_s16a_expansion_footprint.py`(`f3c850da…`), 수신기 `submit_s16a_expansion_footprint.py`(`39f27226…`; 칸 상자·전역 셀 범위·얇게 하기 문턱·서버 창 합계·LIMIT 도달 거부, 빈 칸 허용), 테스트 `test_submit_s16a_expansion_footprint.py`(`1ad2023b…`) 포함 25개 통과. SQL은 서버에서 아직 시험하지 않음(첫 배치가 호환성 점검, 오류 시 정지).
 - 받은 뒤(로컬): 11개 렌즈 영역에서 옛 격자와 칸 단위 비교 후 수락; 공용 random 원판 선택(FDFC ≥ 0.95, CAMIRA R_c 2 Mpc, 렌즈·원판 비중첩, 반경은 렌즈 z 중앙값의 3 Mpc); 공간 jackknife 구역 고정; 그다음 Q2(source 쌍) 계획.
+
+### 2026-11-28 Q1 수신 완료와 FDFC 격자 비교(수락 대기)
+
+- 사용자 승인("승인")으로 두 계획 제출, 둘 다 정상 종료(EXIT 0). 영수증(`results/download_summary.json`, credentials_saved false, science_measurement false):
+  - FDFC: 275 CSV, 53,005,786 B, 1,312,307 칸, 빈 칸 30개, 배치 최대 7,260행(LIMIT 8,000 미만). 영수증 sha `fa503acc3e67783eb8759f6ebad1ee21a9c3e0091294f6158251abea71b3d9df`.
+  - random: 275 CSV, 60,673,473 B, 141,964점, 빈 칸 30개, 배치 최대 897행(LIMIT 3,000 미만).
+- 비교 `audit_s16a_expansion_fdfc_grid.py`(`debf4c93…`) → `/home/kjhan/BACKUP/Astrafek/s16a_expansion_fdfc_acceptance_20261128_01/summary.json`. 두 격자의 1′ 칸 원점이 달라 0.25′ 점 격자에서 칸 판정(n ≥ 20, FDFC 비율 ≥ 0.5)을 비교. 옛 격자 값은 선택기 76개 원판의 fdfc_fraction을 정확히 재현함을 확인.
+  - 11개 렌즈 원뿔(89′ 또는 wide 179′) 안 새 칸이 덮는 811만 점: 일치 99.35%(옛만 FDFC 27,008, 새만 25,315; 렌즈별 불일치 0.3–0.9%). 렌즈별 FDFC 비율은 소수 셋째 자리까지 같다.
+  - 원판 87개(렌즈 11 + random 76) 모두 새 격자에 완전히 들어감. FDFC 비율 차 평균 −0.0003, rms 0.0034, 최대 0.015. 0.95 문턱을 넘나드는 원판 2개(RC-d3fa3747… 0.953→0.942, RC-89d20d82… 0.954→0.943).
+  - 해석(검증하지 않은 추정): 불일치는 칸 원점 차이에서 오는 경계 칸 효과로 보이며, 0.95 판정에는 약 ±0.01의 이산화 잡음이 있다.
+- 상태 pending_user_acceptance. 수락하면 공용 random 선택은 새 격자만 쓴다.
