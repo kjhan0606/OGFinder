@@ -8262,3 +8262,22 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
   - part 10 `635aea32434258dff06351e4408acbc87c99f51e0b02e616b68d36bfa997a982`
   - part 11 `c04d40de054ca1cedb581732e26a2b482c44a9d176d9fd03a914f3aceb023fe8`
 - 코드 `prepare_s16a_expansion_id_supplement.py`(`75b074e4`), 수신기 `submit_s16a_expansion_id_supplement.py`(`acb68259`, `APPROVED_SHA` 모두 None; pilot ID 수신기의 fetch_batch와 quality·구간 검증 함수 재사용), 테스트(`7102815f`) 13개 통과.
+
+### 2026-11-29 Q3 수신 완료
+
+- 사용자 결정(2026-11-29, "승인"): 계획 11개 제출. 수신기 `APPROVED_SHA`에 위 해시 고정(커밋 `767996ed4`). tmux `hsc_auth`에서 part 01→11 순차, 968 배치 모두 검증 통과, `Q3_EXIT=0`.
+- 독립 재검증(수신 후, 로컬): 파트별 status·download_summary 해시, 승인 계획 해시, CSV 968개 sha256 일치. quality·pz 모두 요청 ID마다 정확히 한 행, 중복 없음, 합집합 = 장부 2,376,274개. 검증 바이트 합 1,259,823,341.
+- 결측: quality 행 빈 것 0, is_primary 모두 True, i_mag 결측 0(중앙값 23.66). photoz_best 결측 34,313(1.44%), Ephor_AB 구간 행 없음 34,313(같은 개수; 같은 ID 집합인지는 측정 단계에서 확인), ephor_ab_object_id 불일치 0. err95_min 중앙값 0.5405, 음수 388개(구간 하한 < 0, 측정 단계 처리 규칙 확인 필요). photoz_best 중앙값 0.836.
+- download_summary sha256:
+  - part 01 `de5a78c57c29f413cf0935cf53238e25451c2674720a1f4515848d60122266ce`
+  - part 02 `a911bc74520bbaaf15263264a1269f762e00b421ce3ccfe3232c0a0e8cb27076`
+  - part 03 `4d52584b42a08d7e3fc740d28e4879d8bae481a74747811985f136d32821637e`
+  - part 04 `b175a35e45f4302ff6df833803915dab7eb3374786d55f1b6dca959431b74a59`
+  - part 05 `809c24dbe82a56e88841610307433889951153de2a5775230fa17de03d0814c7`
+  - part 06 `d2997b0320e602471e67d157aa5949cc0e00e374b8152ef00da64ce70cb45cdd`
+  - part 07 `1cf1788929745e08974b7ba86ba57b215753fc4f189c6ac65698e0e412387077`
+  - part 08 `49bc2931ad3b7cd64f56378cd2246576481d745de708ae5852fc8e65b10c7a49`
+  - part 09 `a2382e7788ff9854cff15ba60cfe6f4c3fa4ea457ffb214a2faa1b80ef548052`
+  - part 10 `4ab821e43cdca4175ffef710888176269d2c8014d42f50828c91b14106897b3c`
+  - part 11 `c163b736ff4138bca7bffd50b94762ab8fb715d44e0772e9f368e4e14b77a0f3`
+- 다음 단계(새 단계라 사용자 결정 필요): 135개 렌즈 주 정의 ΔΣ(공용 random 265개, WL 구멍은 source 기반 면적으로 boost 처리, jackknife K=15).
