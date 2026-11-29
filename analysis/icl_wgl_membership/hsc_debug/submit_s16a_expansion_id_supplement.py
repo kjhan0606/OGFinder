@@ -25,7 +25,19 @@ import submit_s23b_s16a_quality_supplement as sq
 from prepare_s16a_expansion_id_supplement import PARTS, output, validate
 from prepare_s23b_s16a_quality_supplement import CAP, require
 
-APPROVED_SHA = {k: None for k in range(1, PARTS+1)}
+APPROVED_SHA = {  # user approved 2026-11-29 ("승인")
+    1: '755a6ae5fd40e5e6fd3d52575629b7cc0bf0b894878d8928afee7a31cc8949be',
+    2: '693f56ed592c58b2f0f6d895701dbfaa9eef280ebb0a69d25814235083ca28ae',
+    3: '039c9c1faabf105a62d41de5e667860b334b3fe1f5272e90b94e2219ce501ecc',
+    4: '55b0f32d570c071d34063ad9030da74f464381b864dd6d2bf14651a50320c225',
+    5: 'fcbc9a697def3b24ad398b1d04eba1564f4e0d71a4f59f44c908d6c0105bcf91',
+    6: 'da3a1b6e464d673326a8c205cf622f0f4104268dc8eb57ac96d5c60285caa1c9',
+    7: 'cf4596ad33b703ba168a1ad689cab28f1c860c061322fa4988fba8de6abf19de',
+    8: 'fe07e158ac35aa04fd1641cfb75d2cf7ece52f253f524b73b96aef34115495dc',
+    9: 'f93d51cdaa53e7fddf3b4c8c6415cbba9adaee35538fdcd5e8aecfc773f283a9',
+    10: '635aea32434258dff06351e4408acbc87c99f51e0b02e616b68d36bfa997a982',
+    11: 'c04d40de054ca1cedb581732e26a2b482c44a9d176d9fd03a914f3aceb023fe8',
+}
 SCHEMA = 'astrafek-s16a-expansion-id-supplement-receipt-v1'
 VALIDATORS = dict(quality=sq.validate_csv, pz=spz.validate_csv)
 sid.VALIDATORS['pz'] = spz.validate_csv  # sid.fetch_batch looks its validator up by kind
