@@ -8243,3 +8243,22 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
 | random_5 | 392,409 | 72,977,480 | 1,053–9,491 | RX-76d2fcca… |
 
 - 렌즈 행은 135개 모두 2026-11-11 count와 같다. random 265개: 합 1,977,300, 중앙값 7,923, 빈 것 7개, 중앙값의 절반 미만 15개, 0.8 미만 34개. 빈·희박 원판은 몇 곳에 몰린다(XMM RA 34.6–35.0 Dec −3; GAMA09 RA 135.4–137.6 Dec 2.9–3.9; HECTOMAP RA 238.1–238.6 Dec 43.3–43.6; VVDS RA 331–332 Dec 0.1–0.4). 모두 FDFC ≥ 0.97 → S16A 형태 목록의 구멍으로 보인다(추정, 미검증). random ΔΣ는 source 가중이라 영향이 작고, boost 면적은 pilot처럼 source 기반 label 면적이 이를 반영해야 한다.
+
+### 2026-11-29 Q3(ID 보충) 계획 11개(제출 전)
+
+- 사용자 결정(2026-11-29, "진행 승인"): Q3 계획 작성.
+- 주 정의 측정(`measure_s16a_primary_delta_sigma.load_primary`)이 쓰는 보충은 quality 행(Y1 선택, photoz_best, i_mag, a_i, g/i 플럭스)과 Ephor_AB 구간 행(err95_min)뿐이다. cmodel·flags는 pilot 진단에만 쓰여 요청하지 않는다.
+- ID 장부 `/gpfs/kjhan/Astrafek/data/sample_800_2026-10-13/s16a_expansion_id_ledger_2026-11-29_01`(ids sha `5f707e84…`): Q2 쌍 2,642,328 → 고유 2,593,259(렌즈 원판 650,841) → 이미 quality와 구간 행이 모두 있는 216,985개 제외 → 2,376,274개.
+- 계획 11개(`…/s16a_expansion_id_supplement_plan_2026-11-29_{01..11}`), 정렬 후 연속 분할, 계획마다 216,025개(마지막 216,024), 5,000개씩 quality 44 + pz 44 = 88 배치, 추정 114.9 MB(행당 391 + 141 B). 합계 968 배치, 약 1.26 GB.
+  - part 01 `755a6ae5fd40e5e6fd3d52575629b7cc0bf0b894878d8928afee7a31cc8949be`
+  - part 02 `693f56ed592c58b2f0f6d895701dbfaa9eef280ebb0a69d25814235083ca28ae`
+  - part 03 `039c9c1faabf105a62d41de5e667860b334b3fe1f5272e90b94e2219ce501ecc`
+  - part 04 `55b0f32d570c071d34063ad9030da74f464381b864dd6d2bf14651a50320c225`
+  - part 05 `fcbc9a697def3b24ad398b1d04eba1564f4e0d71a4f59f44c908d6c0105bcf91`
+  - part 06 `da3a1b6e464d673326a8c205cf622f0f4104268dc8eb57ac96d5c60285caa1c9`
+  - part 07 `cf4596ad33b703ba168a1ad689cab28f1c860c061322fa4988fba8de6abf19de`
+  - part 08 `fe07e158ac35aa04fd1641cfb75d2cf7ece52f253f524b73b96aef34115495dc`
+  - part 09 `f93d51cdaa53e7fddf3b4c8c6415cbba9adaee35538fdcd5e8aecfc773f283a9`
+  - part 10 `635aea32434258dff06351e4408acbc87c99f51e0b02e616b68d36bfa997a982`
+  - part 11 `c04d40de054ca1cedb581732e26a2b482c44a9d176d9fd03a914f3aceb023fe8`
+- 코드 `prepare_s16a_expansion_id_supplement.py`(`75b074e4`), 수신기 `submit_s16a_expansion_id_supplement.py`(`acb68259`, `APPROVED_SHA` 모두 None; pilot ID 수신기의 fetch_batch와 quality·구간 검증 함수 재사용), 테스트(`7102815f`) 13개 통과.
