@@ -8229,3 +8229,17 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
 | random_5 | 53 | 11 | ≤ 579,025 | ≤ 110.0 | `fb871a44c8effaf8fed0a5c0df4ba4f3ed75a420a8f570a7bcaab0459107f017` |
 
 - 계획 디렉터리 `/gpfs/kjhan/Astrafek/data/sample_800_2026-10-13/s16a_expansion_pairs_{part}_plan_2026-11-28_01`. 코드 `prepare_s16a_expansion_source_pairs.py`(`f3d16300`), 수신기 `submit_s16a_expansion_source_pairs.py`(`a332b5b1`, `APPROVED_SHA` 모두 None; 쌍 검사는 `submit_s16a_random_source_rows.validate_pairs` 재사용), 테스트(`8309a661`) 포함 37개 통과.
+- 수신(2026-11-28–29, tmux `hsc_auth`, `--use-env-auth`): lens_1·lens_2 EXIT 0. random_1 배치 002에서 정지(`RX-019b886f…`가 FDFC 0.995인데 shape source 0개 → 당시 빈 중심 거부 규칙). 사용자 결정(2026-11-29, "승인"): random 중심은 0행 허용·영수증에 목록, 렌즈는 계속 거부; 이미 받은 부분 파일(sha `2d998e3c…`)은 재조회 없이 재검증해 채택(`--adopt-partials`, 진행 기록에 이전 코드 해시 보존). 수신기 `145627df6`. 이어서 random_1–5 EXIT 0.
+- 영수증(각 `results/download_summary.json`, 확인·청구 바이트 일치, 비유한 값 0, 원뿔 초과 최대 −0.0002″):
+
+| part | 행 | 바이트 | 중심당 행(비어 있지 않은 것) | 빈 중심 |
+|---|---|---|---|---|
+| lens_1 | 326,839 | 57,220,545 | 1,463–9,454 | — |
+| lens_2 | 338,189 | 59,280,310 | 1,122–10,138 | — |
+| random_1 | 397,237 | 73,731,204 | 1,273–10,311 | RX-019b886f…, RX-02b5257e… |
+| random_2 | 398,426 | 74,036,558 | 1,364–9,275 | RX-0bd9e9ae… |
+| random_3 | 403,937 | 75,074,673 | 3,682–9,205 | RX-1b611a06… |
+| random_4 | 385,291 | 71,601,736 | 2,833–9,359 | RX-2c518cd6…, RX-36735804… |
+| random_5 | 392,409 | 72,977,480 | 1,053–9,491 | RX-76d2fcca… |
+
+- 렌즈 행은 135개 모두 2026-11-11 count와 같다. random 265개: 합 1,977,300, 중앙값 7,923, 빈 것 7개, 중앙값의 절반 미만 15개, 0.8 미만 34개. 빈·희박 원판은 몇 곳에 몰린다(XMM RA 34.6–35.0 Dec −3; GAMA09 RA 135.4–137.6 Dec 2.9–3.9; HECTOMAP RA 238.1–238.6 Dec 43.3–43.6; VVDS RA 331–332 Dec 0.1–0.4). 모두 FDFC ≥ 0.97 → S16A 형태 목록의 구멍으로 보인다(추정, 미검증). random ΔΣ는 source 가중이라 영향이 작고, boost 면적은 pilot처럼 source 기반 label 면적이 이를 반영해야 한다.
