@@ -8281,3 +8281,26 @@ Evidence: `/home/kjhan/BACKUP/Astrafek/s16a_cosmos_companion_metadata_20261124_0
   - part 10 `4ab821e43cdca4175ffef710888176269d2c8014d42f50828c91b14106897b3c`
   - part 11 `c163b736ff4138bca7bffd50b94762ab8fb715d44e0772e9f368e4e14b77a0f3`
 - 다음 단계(새 단계라 사용자 결정 필요): 135개 렌즈 주 정의 ΔΣ(공용 random 265개, WL 구멍은 source 기반 면적으로 boost 처리, jackknife K=15).
+
+### 2026-11-29 확장 표본 주 정의 ΔΣ(렌즈 135개, 공용 random 265개)
+
+- 사용자 결정(2026-11-29, "진행"). 새 조회 없음. `measure_s16a_expansion_delta_sigma.py`(`0e69264d…`), 출력 `/home/kjhan/BACKUP/Astrafek/s16a_expansion_delta_sigma_20261129_01/`(delta_sigma.tsv `de3086f0…`, summary.json `32cbaa71…`).
+- 정의는 `measure_s16a_primary_delta_sigma`(2026-11-27 사전 등록)와 같다: Y1 선택 + 수치 보정 + photoz_best·risk 있음, photoz_best − z_l > 0.2, err95_min > z_l, 소광 보정 i > 23; R·K w_ls 가중, boost = 1, COSMOS 렌즈별 multiplier(bootstrap 200, seed 2026112701). 공용 random 규칙: random 원판 265개 모두를 렌즈마다 그 렌즈 z(Σcrit, 고유 반경 D_A(z_l)θ, 선택 조건)로 다시 계산해 (렌즈, random) 쌍 전체 합으로 묶음. 오차 = 고정 15구역 delete-one jackknife(구역의 렌즈와 random을 함께 뺌) + multiplier bootstrap; shape noise는 비교용. 렌즈 z = S23B z_cl(3 Mpc 반경과 1e-3 Mpc 안에서 일치 확인).
+- 제안할 때 말한 "source 기반 면적 boost"는 사전 등록 주 정의(boost = 1)와 달라 적용하지 않고, 원시 source 가중 비만 진단 열로 냈다(적합 구간 0.96–1.03, 0–0.1 Mpc 0.78).
+- source: 쌍 2,642,328, 고유 2,593,259, 선택 + photo-z 있음 2,558,494. 선택된 것 중 구간 행 없음 0(Q3의 결측 34,313은 photoz_best 결측과 함께 선택에서 빠짐), err95_min 음수 419(조건 err95_min > z_l에서 자동 제외). quality 영수증 중복 23,376개는 photoz_best가 모두 같다. source가 선택된 random 원판 258개(빈 원판 7개). 파란색 기준 g − i ≤ 0.6253.
+- 결과(M⊙/pc², 총 오차 = jackknife ⊕ multiplier; multiplier 0.985):
+
+| R (Mpc) | 모든 색 ΔΣ_t | ΔΣ_× | 파란색 ΔΣ_t | pilot 11개(모든 색) |
+|---|---|---|---|---|
+| 0–0.1 (표시만) | 131 ± 79 | 48 ± 45 | 101 ± 106 | 437 ± 175 |
+| 0.1–0.2 (표시만) | 140 ± 33 | −13 ± 42 | 118 ± 62 | −53 ± 151 |
+| 0.2–0.4 (표시만) | 51 ± 13 | −12 ± 13 | 34 ± 36 | 97 ± 78 |
+| 0.4–0.7 | 39.9 ± 10.0 | 1.6 ± 12.2 | 26.8 ± 10.3 | 69 ± 51 |
+| 0.7–1.0 | 31.9 ± 7.5 | 15.3 ± 8.3 | 32.7 ± 10.9 | 31 ± 43 |
+| 1.0–1.5 | 25.2 ± 3.8 | 10.9 ± 4.6 | 14.8 ± 5.6 | 28 ± 29 |
+| 1.5–2.0 | 11.5 ± 3.9 | 7.1 ± 3.2 | 21.8 ± 3.8 | 49 ± 19 |
+| 2.0–3.0 | 9.6 ± 3.9 | −3.2 ± 2.0 | 11.8 ± 5.3 | 31 ± 13 |
+
+- 적합 구간 대각 S/N: 모든 색 9.7(pilot 3.9), 파란색 7.8. random 항은 적합 구간에서 −5.7 – +5.1(모든 색). jackknife/shape 비 0.87–1.78(2–3 Mpc가 가장 큼).
+- **경고: cross 성분 χ²(적합 구간, jackknife 대각) 모든 색 16.6/5(p 0.005), 파란색 13.4/5(p 0.02).** 0.7–2 Mpc에서 ΔΣ_×가 양수(+2.0–2.4σ)로 몰린다. shape noise 오차로도 χ² 약 17.5. pilot은 5.7/5. 원인 미조사(렌즈·random 항 분리, 구역별 기여, PSF/가장자리 효과 점검 필요). 이 상태로는 ΔΣ_t를 질량 적합에 올리기 전에 점검이 필요하다.
+- pilot 11개와 적합 구간에서 대체로 1σ 안(1.5–3 Mpc는 pilot이 약 2σ 높음). 확장 표본(135개)과 pilot(11개)은 합치지 않았다(별도 결정 대상).
