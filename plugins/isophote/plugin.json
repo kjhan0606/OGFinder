@@ -139,7 +139,7 @@
    "min": 1,
    "max": 500,
    "group": "Selection",
-   "help": "Fit the N brightest catalog objects (by MAG_AUTO) when no NUMBER list is given."
+   "help": "Fit the N brightest catalog objects (by MAG_AUTO, else MAG_ISO) when no NUMBER list is given."
   },
   {
    "name": "numbers",

@@ -243,6 +243,12 @@ def _neighbour_mask(shape, rows, skip_number, factor, box=None):
     return m
 
 
+def _mag(r):
+    """The magnitude that ranks 'the brightest': MAG_AUTO, else MAG_ISO (Astrafex ds10_detect catalogues have no MAG_AUTO)."""
+    m = tsvio.fnum(r.get('MAG_AUTO'))
+    return m if m is not None and np.isfinite(m) else tsvio.fnum(r.get('MAG_ISO'))
+
+
 def read_sources(catalog):
     cols, rows = tsvio.read_catalog(catalog)
     out = []
@@ -254,7 +260,7 @@ def read_sources(catalog):
         out.append(dict(num=num, x=tsvio.fnum(r.get('X_IMAGE')) - 1.0, y=tsvio.fnum(r.get('Y_IMAGE')) - 1.0,
                         a=tsvio.fnum(r.get('A_IMAGE'), 5.0), b=tsvio.fnum(r.get('B_IMAGE'), 5.0),
                         theta=tsvio.fnum(r.get('THETA_IMAGE'), 0.0), kron=tsvio.fnum(r.get('KRON_RADIUS'), 3.0),
-                        mag=tsvio.fnum(r.get('MAG_AUTO'))))
+                        mag=_mag(r)))
     return out
 
 

@@ -179,3 +179,10 @@ def test_m51_smoke():
     assert res['status'] in ('ok', 'few')
     assert len(res['table']['sma']) >= 5
     json.dumps(res)         # server-ready: JSON serialisable
+
+
+def test_brightest_by_mag_iso_when_the_catalogue_has_no_mag_auto(tmp_path):
+    import isophote as iso
+    p = tmp_path / "c.tsv"
+    p.write_text("NUMBER\tX_IMAGE\tY_IMAGE\tMAG_ISO\n1\t10\t10\t22.0\n2\t20\t20\t18.5\n3\t30\t30\t20.0\n")
+    assert [s['mag'] for s in iso.read_sources(str(p))] == [22.0, 18.5, 20.0]
