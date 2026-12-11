@@ -131,9 +131,10 @@ def _split(det, orig, footprint, level, minarea, nthresh, mincont, depth, counte
     high = footprint & (det >= next_level)
     labeled, nlab = ndi.label(high, structure=_STRUCT)
     cores = []
-    for k in range(1, int(nlab) + 1):
+    sizes = np.bincount(labeled.ravel(), minlength=int(nlab) + 1)
+    for k in np.nonzero(sizes[1:] >= minarea)[0] + 1:
         comp = labeled == k
-        if int(comp.sum()) >= minarea and _positive_sum(orig, comp) > 0:
+        if _positive_sum(orig, comp) > 0:
             cores.append(comp)
     if len(cores) < 2:
         return _split(det, orig, footprint, next_level, minarea, nthresh, mincont, depth + 1, counter)
@@ -302,10 +303,14 @@ def extract(data, thresh, err=None, mask=None, minarea=5, filter_kernel=_MISSING
     labeled, nlab = ndi.label(above, structure=_STRUCT)
     pieces = []
     nthresh = int(deblend_nthresh)
-    for k in range(1, int(nlab) + 1):
-        ys, xs = np.nonzero(labeled == k)
+    for k, sl in enumerate(ndi.find_objects(labeled), start=1):
+        if sl is None:
+            continue
+        ys, xs = np.nonzero(labeled[sl] == k)
         if ys.size < minarea:
             continue
+        ys = ys + sl[0].start
+        xs = xs + sl[1].start
         y0, y1 = int(ys.min()), int(ys.max()) + 1
         x0, x1 = int(xs.min()), int(xs.max()) + 1
         foot = np.zeros((y1 - y0, x1 - x0), dtype=bool)
