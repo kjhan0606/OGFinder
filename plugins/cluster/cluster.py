@@ -79,6 +79,9 @@ def resolve_centre(a, x, y, shape, mags, mag_lo, mag_hi, valid=None, meta=None):
     return pk[0]['x'], pk[0]['y'], 'density peak (%.1f sigma)' % pk[0]['sig']
 
 
+BRIGHT_SPAN, BRIGHT_MIN_N = 4.0, 12
+
+
 def mag_window(a, mags, mask=None):
     m = mags if mask is None else mags[mask]
     m = m[np.isfinite(m)]
@@ -131,10 +134,32 @@ def task_members(a, cols, rows, W):
     r = np.hypot(x - cx, y - cy)
     rfit = a.fit_radius if a.fit_radius > 0 else 0.12 * min(shape)
     sel = (r < rfit) & np.isfinite(color)
-    rs = cl.red_sequence(color[sel], mag[sel], err[sel], mag_range=(lo, hi), fit_slope=not a.fixed_slope, slope_range=(a.slope_min, a.slope_max),
-                         m0=a.mag_ref if a.mag_ref != 0 else None, window=a.rs_window)
+    fit = lambda sel, lo, hi: cl.red_sequence(color[sel], mag[sel], err[sel], mag_range=(lo, hi), fit_slope=not a.fixed_slope,   # noqa: E731
+                                              slope_range=(a.slope_min, a.slope_max), m0=a.mag_ref if a.mag_ref != 0 else None, window=a.rs_window)
+    rs = fit(sel, lo, hi)
+    window_how = 'given' if (a.mag_min or a.mag_max) else 'percentiles 3-85 of all magnitudes'
+    good = np.isfinite(mag) & np.isfinite(color)
+    if not (a.mag_min or a.mag_max) and good.sum():
+        # A nearby cluster: its members are the brightest few percent of the catalogue and the percentile window holds only the
+        # background (Abell 194, 2026-12-20: window 19.8-25.1, the members at 13.5-18 were left out).  The sequence is also fitted
+        # from the brightest galaxy down, over a radius that holds enough of them, and the tighter of the two is kept.
+        blo = float(np.min(mag[good])) - 0.01
+        bhi = blo + BRIGHT_SPAN
+        bx, by, bhow = resolve_centre(a, x, y, shape, mag, blo, bhi)
+        br = np.hypot(x - bx, y - by)
+        brad = rfit
+        inwin = good & (mag >= blo) & (mag <= bhi)
+        while a.fit_radius <= 0 and np.sum(inwin & (br < brad)) < BRIGHT_MIN_N and brad < math.hypot(*shape):
+            brad *= 1.5
+        bsel = (br < brad) & np.isfinite(color)
+        brs = fit(bsel, blo, bhi)
+        usable = lambda f: bool(f.get('ok')) and f.get('n', 0) >= 8 and math.isfinite(f.get('rms', float('nan')))   # noqa: E731
+        if usable(brs) and (not usable(rs) or brs['rms'] < rs['rms']):
+            window_how = ('from the brightest galaxy down (%.1f to %.1f mag, radius %.0f px): its sequence is tighter, rms %.3f against %s'
+                          % (blo, bhi, brad, brs['rms'], '%.3f for percentiles 3-85' % rs['rms'] if usable(rs) else 'no usable fit for percentiles 3-85'))
+            lo, hi, cx, cy, how, r, rfit, sel, rs = blo, bhi, bx, by, bhow, br, brad, bsel, brs
     out = [dict() for _ in rows]
-    summary = dict(centre=[cx, cy], centre_how=how, fit_radius=rfit, mag_range=[lo, hi], n_fit=int(sel.sum()), red_sequence=rs, columns=dict(mag=a.mag_column, blue=a.blue_column, red=a.red_column))
+    summary = dict(centre=[cx, cy], centre_how=how, fit_radius=rfit, mag_range=[lo, hi], mag_range_how=window_how, n_fit=int(sel.sum()), red_sequence=rs, columns=dict(mag=a.mag_column, blue=a.blue_column, red=a.red_column))
     flag = np.zeros(ng, bool); member = np.zeros(ng, bool)
     if rs['ok']:
         res, pull = cl.rs_pull(color, mag, rs, err)
@@ -143,6 +168,12 @@ def task_members(a, cols, rows, W):
         inrange = (mag >= lo) & (mag <= hi)
         pmem, info = cl.radial_pmem(r, flag & inrange, pd, pw)
         member = flag & inrange & (pmem >= max(a.pmem_min, 1e-9))
+        membership = 'red sequence and radial profile (P_mem >= %g)' % a.pmem_min
+        if not info.get('converged') and info.get('note'):
+            # too few on the sequence for a radial fit: every P_mem was 0 and "0 members" was reported for a clear sequence
+            member = flag & inrange & (r < rfit)
+            pmem = np.where(member, np.nan, 0.0)
+            membership = 'colour only, inside the fit radius: %s (%d on the sequence), so no background could be subtracted' % (info['note'], int(np.sum(flag & inrange)))
         zinfo = None
         if a.z_column and a.z_column in cols:
             z = col(rows, a.z_column)
@@ -157,8 +188,8 @@ def task_members(a, cols, rows, W):
                 zinfo = dict(zc=zc, width=a.z_width, n_with_z=int(has.sum()), n_rejected=int(np.sum(flag & inrange & has & ~inw)))
         if a.max_radius > 0:
             member &= r <= a.max_radius
-        summary.update(n_rs=int(np.sum(flag & inrange)), n_members=int(member.sum()), radial_profile=info, z=zinfo,
-                       expected_contamination=float(np.sum(1.0 - pmem[member])) if member.any() else 0.0)
+        summary.update(n_rs=int(np.sum(flag & inrange)), n_members=int(member.sum()), membership=membership, radial_profile=info, z=zinfo,
+                       expected_contamination=float(np.nansum(1.0 - pmem[member])) if member.any() else 0.0)
         for i in range(ng):
             out[i] = dict(CL_RS_RES=res[i], CL_RS_PULL=pull[i], CL_RS=int(flag[i] and inrange[i]) if np.isfinite(pull[i]) else None,
                           CL_R=r[i], CL_PMEM=pmem[i], CL_MEMBER=int(member[i]))

@@ -118,6 +118,45 @@ def test_members_cli_purity_completeness(tmp_path):
     assert os.path.exists(tmp_path / 'w' / 'cluster_rs.png')
 
 
+def _members_auto(tmp_path, cat):
+    cols, rows, err = run_cli(['--task', 'members', '--catalog', str(cat), '--work', str(tmp_path / 'w'), '--meta-out', str(tmp_path / 'meta.json'),
+                               '--mag-column', 'MAG_R', '--blue-column', 'MAG_G', '--red-column', 'MAG_R', '--blue-err-column', 'MAGERR_G', '--red-err-column', 'MAGERR_R'])
+    return rows, json.load(open(tmp_path / 'w' / 'cluster_summary.json'))
+
+
+def test_auto_window_keeps_a_distant_cluster(tmp_path):
+    d = cs.cluster_catalog(3)
+    cat = tmp_path / 'c.tsv'
+    write_cat(str(cat), ['X_IMAGE', 'Y_IMAGE', 'MAG_R', 'MAG_G', 'MAGERR_R', 'MAGERR_G'],
+              dict(X_IMAGE=d['x'] + 1, Y_IMAGE=d['y'] + 1, MAG_R=d['mag'], MAG_G=d['color'] + d['mag'], MAGERR_R=d['color_err'] * 0.7, MAGERR_G=d['color_err'] * 0.7))
+    rows, sm = _members_auto(tmp_path, cat)
+    mem = fnum(rows, 'CL_MEMBER') > 0
+    pur = (mem & d['member']).sum() / max(mem.sum(), 1)
+    say('auto window, distant cluster: %s; %d members, purity %.3f' % (sm['mag_range_how'], mem.sum(), pur))
+    assert sm['red_sequence']['ok'] and abs(sm['red_sequence']['a'] + sm['red_sequence']['b'] * (21 - sm['red_sequence']['m0']) - 1.2) < 0.08
+    assert mem.sum() >= 30 and pur > 0.75
+
+
+def test_auto_window_finds_a_nearby_cluster_among_faint_background(tmp_path):
+    """Abell 194-like: a dozen bright members spread over the whole image, thousands of faint background galaxies."""
+    rng = np.random.default_rng(5)
+    nm, nb = 14, 2500
+    mag = np.r_[rng.uniform(13.5, 17.5, nm), rng.uniform(19, 25.5, nb)]
+    col = np.r_[0.8 - 0.03 * (mag[:nm] - 16) + rng.normal(0, 0.02, nm), rng.uniform(0.0, 1.6, nb)]
+    x = np.r_[rng.normal(900, 400, nm).clip(20, 1780), rng.uniform(0, 1800, nb)]
+    y = np.r_[rng.normal(900, 400, nm).clip(20, 1780), rng.uniform(0, 1800, nb)]
+    e = np.where(mag < 18, 0.01, 0.05)
+    cat = tmp_path / 'c.tsv'
+    write_cat(str(cat), ['X_IMAGE', 'Y_IMAGE', 'MAG_R', 'MAG_G', 'MAGERR_R', 'MAGERR_G'],
+              dict(X_IMAGE=x + 1, Y_IMAGE=y + 1, MAG_R=mag, MAG_G=col + mag, MAGERR_R=e, MAGERR_G=e))
+    rows, sm = _members_auto(tmp_path, cat)
+    mem = fnum(rows, 'CL_MEMBER') > 0
+    say('auto window, nearby cluster: %s; %s; %d members' % (sm['mag_range_how'], sm['membership'], mem.sum()))
+    assert sm['mag_range'][0] < 14 and sm['mag_range_how'].startswith('from the brightest galaxy down')
+    assert abs(sm['red_sequence']['a'] + sm['red_sequence']['b'] * (16 - sm['red_sequence']['m0']) - 0.8) < 0.03
+    assert mem[:nm].sum() >= 10 and mem[nm:].sum() <= 2
+
+
 def test_density_map_is_calibrated_poisson():
     shape = (2000, 2000)
     rng = np.random.default_rng(1)
