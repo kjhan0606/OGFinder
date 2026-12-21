@@ -410,6 +410,7 @@
    "id": "members",
    "label": "Red Sequence + Members",
    "title": "Red sequence and cluster members",
+   "help": "Adds CL_RS (1 = on the red sequence, in the fitted magnitude range), CL_BLUE (1 = bluer than the sequence by more than the clip, same magnitude range and radius) and CL_MEMBER. For 'how many red and blue galaxies' read n_red_in_range and n_blue_in_range of the summary: both are counted in the same magnitude range and radius (counted_in); a count of CL_RS == 0 over all magnitudes mixes in faint background galaxies.",
    "session": "AUTO",
    "stage": "measure",
    "needs": [
@@ -497,6 +498,7 @@
      "CL_RS_RES",
      "CL_RS_PULL",
      "CL_RS",
+     "CL_BLUE",
      "CL_R",
      "CL_PMEM",
      "CL_MEMBER"

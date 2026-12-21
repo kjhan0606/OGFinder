@@ -98,7 +98,7 @@ def test_members_cli_purity_completeness(tmp_path):
             '--red-column', 'MAG_R', '--blue-err-column', 'MAGERR_G', '--red-err-column', 'MAGERR_R', '--mag-min', '19.5', '--mag-max', '24']
     for label, extra in (('colour + radial', []), ('colour + radial + redshift', ['--z-column', 'Z_SPEC'])):
         cols, rows, err = run_cli(base + extra)
-        assert cols == ['NUMBER', 'CL_RS_RES', 'CL_RS_PULL', 'CL_RS', 'CL_R', 'CL_PMEM', 'CL_MEMBER']
+        assert cols == ['NUMBER', 'CL_RS_RES', 'CL_RS_PULL', 'CL_RS', 'CL_BLUE', 'CL_R', 'CL_PMEM', 'CL_MEMBER']
         mem = fnum(rows, 'CL_MEMBER') > 0
         truth = d['member'] & (d['mag'] >= 19.5) & (d['mag'] <= 24)
         tp = (mem & truth).sum()
@@ -116,6 +116,10 @@ def test_members_cli_purity_completeness(tmp_path):
     say('auto centre (%.0f, %.0f) vs true (%.0f, %.0f): %.1f px; RS a %.3f b %.4f scatter %.3f' % (cx, cy, d['centre'][0], d['centre'][1], math.hypot(cx - d['centre'][0], cy - d['centre'][1]), meta['rs_a'], meta['rs_b'], meta['rs_scatter']))
     assert math.hypot(cx - d['centre'][0], cy - d['centre'][1]) < 40
     assert os.path.exists(tmp_path / 'w' / 'cluster_rs.png')
+    sm = json.load(open(tmp_path / 'w' / 'cluster_summary.json'))
+    blue = fnum(rows, 'CL_BLUE') > 0
+    assert sm['n_blue_in_range'] == blue.sum() and not (blue & rsflag).any()             # red and blue: same range and radius, never both
+    assert sm['n_red_in_range'] <= rsflag.sum() and sm['counted_in'].startswith('19.5-24.0 mag')
 
 
 def _members_auto(tmp_path, cat):

@@ -27,7 +27,7 @@ warnings.filterwarnings('ignore')
 from ogfkit import tsvio, imageio, cluster as cl, meta as ometa  # noqa: E402
 
 COLUMNS = {
-    'members': ['CL_RS_RES', 'CL_RS_PULL', 'CL_RS', 'CL_R', 'CL_PMEM', 'CL_MEMBER'],
+    'members': ['CL_RS_RES', 'CL_RS_PULL', 'CL_RS', 'CL_BLUE', 'CL_R', 'CL_PMEM', 'CL_MEMBER'],
     'arcs': ['ARC_LEN', 'ARC_WID', 'ARC_LW', 'ARC_RCURV', 'ARC_SPAN', 'ARC_ALIGN', 'ARC_CC', 'ARC_SNR', 'ARC_SCORE', 'ARC_FLAG'],
     'density': ['CL_SIGMA'],
 }
@@ -188,10 +188,16 @@ def task_members(a, cols, rows, W):
                 zinfo = dict(zc=zc, width=a.z_width, n_with_z=int(has.sum()), n_rejected=int(np.sum(flag & inrange & has & ~inw)))
         if a.max_radius > 0:
             member &= r <= a.max_radius
+        # red and blue counted alike: in the fitted magnitude range and inside the fit radius (A194 by voice, 2026-12-21: 8 red galaxies in
+        # 13.5-17.5 mag against 104 'blue' ones taken over every magnitude, mostly faint background; in the same range the blue ones are 4)
+        blue = np.isfinite(pull) & (pull <= -a.rs_nsig) & inrange & (r < rfit)
+        summary.update(n_red_in_range=int(np.sum(flag & inrange & (r < rfit))), n_blue_in_range=int(blue.sum()),
+                       counted_in="%.1f-%.1f mag, within %.0f px of the centre" % (lo, hi, rfit))
         summary.update(n_rs=int(np.sum(flag & inrange)), n_members=int(member.sum()), membership=membership, radial_profile=info, z=zinfo,
                        expected_contamination=float(np.nansum(1.0 - pmem[member])) if member.any() else 0.0)
         for i in range(ng):
             out[i] = dict(CL_RS_RES=res[i], CL_RS_PULL=pull[i], CL_RS=int(flag[i] and inrange[i]) if np.isfinite(pull[i]) else None,
+                          CL_BLUE=int(blue[i]) if np.isfinite(pull[i]) else None,
                           CL_R=r[i], CL_PMEM=pmem[i], CL_MEMBER=int(member[i]))
     else:
         for i in range(ng):
