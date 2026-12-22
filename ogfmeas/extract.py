@@ -55,112 +55,121 @@ def _positive_sum(image, footprint):
 
 
 def _peaks_of(det, cores):
-    peaks = []
-    for i, comp in enumerate(cores, start=1):
+    """(y, x) of the highest pixel of each core; a core is (its bounding slices, its mask in them)."""
+    peaks = np.empty((len(cores), 2), dtype=np.int64)
+    for i, (sl, comp) in enumerate(cores):
         yy, xx = np.nonzero(comp)
-        j = int(np.argmax(det[yy, xx]))
-        peaks.append((i, int(yy[j]), int(xx[j])))
+        j = int(np.argmax(det[sl][yy, xx]))
+        peaks[i] = int(yy[j]) + sl[0].start, int(xx[j]) + sl[1].start
     return peaks
 
 
+def _nearest_peak(ys, xs, peaks, chunk=4_000_000):
+    """1-based number of the peak nearest to each pixel; of equal distances the first."""
+    out = np.empty(ys.size, dtype=np.int32)
+    n = max(chunk // max(len(peaks), 1), 1)
+    for a in range(0, ys.size, n):
+        d2 = (ys[a:a + n, None] - peaks[None, :, 0]) ** 2 + (xs[a:a + n, None] - peaks[None, :, 1]) ** 2
+        out[a:a + n] = np.argmin(d2, axis=1) + 1
+    return out
+
+
 def _assign(det, footprint, cores):
-    assigned = np.zeros(footprint.shape, dtype=np.int16)
-    for i, comp in enumerate(cores, start=1):
-        assigned[comp] = i
-    unknown = footprint & (assigned == 0)
+    """Give every footprint pixel to a core: all cores grow by one 8-connected ring at a time, a pixel two cores reach together goes to the
+    nearest peak, and so do the parts no core reaches.  Only the pixels taken in the last ring are looked at for the next one (an older one
+    has no free neighbour left), so the work grows with the area.  Dilating every core over the whole frame for every ring took hours on
+    one merged source of a 46-megapixel JWST mosaic."""
+    ny, nx = footprint.shape
+    w = nx + 2                                                  # a border of one pixel: neighbours never leave the array
+    assigned = np.zeros((ny + 2, w), dtype=np.int32)
+    for i, (sl, comp) in enumerate(cores, start=1):
+        assigned[sl[0].start + 1:sl[0].stop + 1, sl[1].start + 1:sl[1].stop + 1][comp] = i
+    free = np.zeros((ny + 2, w), dtype=bool)
+    free[1:-1, 1:-1] = footprint
+    free &= assigned == 0
+    a, f = assigned.ravel(), free.ravel()                       # views
     peaks = _peaks_of(det, cores)
-    guard = 0
-    limit = int(footprint.size) + 2
-    while unknown.any() and guard < limit:
-        guard += 1
-        claim = np.zeros(footprint.shape, dtype=np.int16)
-        conflict = np.zeros(footprint.shape, dtype=bool)
-        grew = False
-        for i in range(1, len(cores) + 1):
-            border = ndi.binary_dilation(assigned == i, structure=_STRUCT) & unknown
-            if not border.any():
-                continue
-            grew = True
-            both = border & (claim > 0)
-            conflict |= both
-            claim[border & (claim == 0)] = i
-        if not grew:
+    around = np.array([-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1], dtype=np.int64)
+    base = len(cores) + 1
+    front = np.flatnonzero(a)
+    while front.size:
+        near = (front[:, None] + around).ravel()
+        ok = f[near]
+        key = np.sort(near[ok] * base + np.repeat(a[front], around.size)[ok])      # by pixel, then by core
+        if not key.size:
             break
-        claim[conflict] = 0
-        assigned[claim > 0] = claim[claim > 0]
-        if conflict.any():
-            cy, cx = np.nonzero(conflict)
-            for y, x in zip(cy, cx):
-                best, bestd = 1, 1e300
-                for i, py, px in peaks:
-                    d2 = (int(y) - py) ** 2 + (int(x) - px) ** 2
-                    if d2 < bestd:
-                        best, bestd = i, d2
-                assigned[int(y), int(x)] = best
-        unknown = footprint & (assigned == 0)
-    if unknown.any():
-        cy, cx = np.nonzero(unknown)
-        for y, x in zip(cy, cx):
-            best, bestd = 1, 1e300
-            for i, py, px in peaks:
-                d2 = (int(y) - py) ** 2 + (int(x) - px) ** 2
-                if d2 < bestd:
-                    best, bestd = i, d2
-            assigned[int(y), int(x)] = best
-    return assigned
+        pix, core = key // base, key % base
+        first = np.flatnonzero(np.r_[True, pix[1:] != pix[:-1]])
+        last = np.r_[first[1:], pix.size] - 1
+        front, low = pix[first], core[first]
+        a[front] = low
+        both = front[low != core[last]]
+        if both.size:
+            a[both] = _nearest_peak(both // w - 1, both % w - 1, peaks)
+        f[front] = False
+    rest = np.flatnonzero(f)
+    if rest.size:
+        a[rest] = _nearest_peak(rest // w - 1, rest % w - 1, peaks)
+    return assigned[1:-1, 1:-1]
 
 
-def _split(det, orig, footprint, level, minarea, nthresh, mincont, depth, counter):
+def _split(det, orig, footprint, oy, ox, level, minarea, nthresh, mincont, depth, counter):
+    """The pieces of a footprint as (y, x of the frame's corner, mask); every piece is followed in its own bounding box."""
     area = int(footprint.sum())
     if area < minarea:
         return []
     if counter[0] > _SUB_LIMIT:
         raise RuntimeError("deblending overflow")
+    whole = [(oy, ox, footprint)]
     peak = float(np.max(det[footprint]))
     if nthresh <= 1 or depth >= int(nthresh) or not np.isfinite(peak):
-        return [footprint]
+        return whole
     base = max(float(level), peak * 1e-6, 1e-12)
     if peak <= base * 1.02:
-        return [footprint]
+        return whole
     steps = max(int(nthresh) - int(depth), 1)
     next_level = base * (peak / base) ** (1.0 / steps)
     if next_level <= base:
         next_level = base * 1.05
     if next_level >= peak * 0.999:
-        return [footprint]
+        return whole
     high = footprint & (det >= next_level)
     labeled, nlab = ndi.label(high, structure=_STRUCT)
     cores = []
     sizes = np.bincount(labeled.ravel(), minlength=int(nlab) + 1)
+    boxes = ndi.find_objects(labeled)
     for k in np.nonzero(sizes[1:] >= minarea)[0] + 1:
-        comp = labeled == k
-        if _positive_sum(orig, comp) > 0:
-            cores.append(comp)
+        sl = boxes[k - 1]
+        comp = labeled[sl] == k
+        if _positive_sum(orig[sl], comp) > 0:
+            cores.append((sl, comp))
     if len(cores) < 2:
-        return _split(det, orig, footprint, next_level, minarea, nthresh, mincont, depth + 1, counter)
+        return _split(det, orig, footprint, oy, ox, next_level, minarea, nthresh, mincont, depth + 1, counter)
     assigned = _assign(det, footprint, cores)
     parent_flux = _positive_sum(orig, footprint)
-    children = []
-    rejected = np.zeros(footprint.shape, dtype=bool)
-    for i in range(1, len(cores) + 1):
-        child = assigned == i
-        flux = _positive_sum(orig, child)
-        if int(child.sum()) >= minarea and parent_flux > 0 and flux >= float(mincont) * parent_flux:
-            children.append(child)
-        else:
-            rejected |= child
-    if len(children) < 2:
-        return _split(det, orig, footprint, next_level, minarea, nthresh, mincont, depth + 1, counter)
-    counter[0] += len(children)
+    areas = np.bincount(assigned.ravel(), minlength=len(cores) + 1)
+    kept, fluxes, new = [], [], np.zeros(len(cores) + 1, dtype=np.int32)
+    for i, sl in enumerate(ndi.find_objects(assigned), start=1):
+        flux = _positive_sum(orig[sl], assigned[sl] == i)
+        if int(areas[i]) >= minarea and parent_flux > 0 and flux >= float(mincont) * parent_flux:
+            kept.append(i)
+            fluxes.append(flux)
+            new[i] = i
+    if len(kept) < 2:
+        return _split(det, orig, footprint, oy, ox, next_level, minarea, nthresh, mincont, depth + 1, counter)
+    counter[0] += len(kept)
     if counter[0] > _SUB_LIMIT:
         raise RuntimeError("deblending overflow")
-    brightest = int(np.argmax([_positive_sum(orig, c) for c in children]))
-    children[brightest] = children[brightest] | rejected
+    new[1:][new[1:] == 0] = kept[int(np.argmax(fluxes))]         # the pieces that are too faint or small go to the brightest one
+    assigned = new[assigned]
+    boxes = ndi.find_objects(assigned)
     leaves = []
-    for child in children:
-        leaves.extend(_split(det, orig, child, next_level, minarea, nthresh, mincont, depth + 1, counter))
+    for i in kept:
+        sl = boxes[i - 1]
+        leaves.extend(_split(det[sl], orig[sl], assigned[sl] == i, oy + sl[0].start, ox + sl[1].start,
+                             next_level, minarea, nthresh, mincont, depth + 1, counter))
     if len(leaves) < 2:
-        return [footprint]
+        return whole
     return leaves
 
 
@@ -323,13 +332,13 @@ def extract(data, thresh, err=None, mask=None, minarea=5, filter_kernel=_MISSING
                 base = float(np.max(filtered[ys, xs])) * 1e-3
         counter = [0]
         leaves = _split(
-            filtered[y0:y1, x0:x1], work[y0:y1, x0:x1], foot, base,
+            filtered[y0:y1, x0:x1], work[y0:y1, x0:x1], foot, y0, x0, base,
             minarea, nthresh, float(deblend_cont), 0, counter)
-        for leaf in leaves:
+        for oy, ox, leaf in leaves:
             ly, lx = np.nonzero(leaf)
             if ly.size < minarea:
                 continue
-            pieces.append((ly + y0, lx + x0))
+            pieces.append((ly + oy, lx + ox))
     if not pieces:
         return (catalog, segmap) if segmentation_map else catalog
     pieces.sort(key=lambda p: (int(p[0].min()), int(p[1].min()), int(p[0][0]), int(p[1][0])))
