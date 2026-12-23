@@ -79,7 +79,60 @@ def resolve_centre(a, x, y, shape, mags, mag_lo, mag_hi, valid=None, meta=None):
     return pk[0]['x'], pk[0]['y'], 'density peak (%.1f sigma)' % pk[0]['sig']
 
 
-BRIGHT_SPAN, BRIGHT_MIN_N = 4.0, 12
+SPAN, MIN_N, MIN_CONTRAST, MAX_ERR = 4.0, 8, 3.0, 0.12
+BRIGHT_TOL = 0.2                  # the sequence flattens at the giants: NGC 4874, NGC 4889 and the central galaxy of Abell S1063 lie 0.15 mag under the extended line
+CLEAR, MAYBE = 10.0, 7.0          # score of a line: no empty field of 200 reached 10 (ogfkit.cluster.sequence_contrast)
+
+
+def stars(cols, rows):
+    """Rows that an earlier star / galaxy step called a star (CLASS_SG of the shared core, CLASS_STAR of a detector)."""
+    if 'CLASS_SG' in cols:
+        return np.array([str(r.get('CLASS_SG', '')).strip().lower() == 'star' for r in rows], bool)
+    return col(rows, 'CLASS_STAR', 0.0) > 0.95 if 'CLASS_STAR' in cols else np.zeros(len(rows), bool)
+
+
+def centre_of(a, x, y, shape, mag):
+    if a.center_mode == 'manual' and a.center_x > 0 and a.center_y > 0:
+        return a.center_x - 1.0, a.center_y - 1.0, 'manual'
+    cx, cy = cl.sparse_centre(x, y, a.smooth_px if a.smooth_px > 0 else 0.08 * min(shape), 10 ** (-0.4 * (mag - np.min(mag))))
+    return cx, cy, 'where the light of the %d galaxies is densest' % len(x)
+
+
+def on_sequence(a, color, mag, rs, err, bright=None):
+    """On the line within rs_nsig; above the fitted window within BRIGHT_TOL of the colour the line has at its bright edge."""
+    on = np.abs(cl.rs_pull(color, mag, rs, err)[1]) < a.rs_nsig
+    if bright is not None:
+        edge = rs['a'] + rs['b'] * (bright - rs['m0'])
+        on |= (mag < bright) & (np.abs(color - edge) < BRIGHT_TOL)
+    return on
+
+
+def clearest_window(a, x, y, shape, mag, color, err, good, rfit):
+    """The magnitude window (SPAN wide) and radius in which one line stands out most against the neighbouring colours, or None.
+
+    The members of a near cluster are the brightest few percent of a catalogue, those of a distant one lie among its faint end, so windows from
+    the brightest object to the median are tried.  A window anchored on the single brightest object failed twice: a saturated star of 9.1 mag
+    among the galaxies of the Coma field left 4 mag with hardly a member in them, and the faint background was fitted instead (2026-12-23)."""
+    found = []
+    m = mag[good]
+    if m.size < MIN_N:
+        return None
+    diag = math.hypot(*shape)
+    for lo in np.arange(math.floor(float(np.min(m))), max(float(np.median(m)), float(np.min(m)) + 0.1), 1.0):
+        k = good & (mag >= lo) & (mag <= lo + SPAN)
+        if k.sum() < MIN_N or np.median(err[k]) > MAX_ERR:
+            continue
+        cx, cy, how = centre_of(a, x[k], y[k], shape, mag[k])
+        r = np.hypot(x - cx, y - cy)
+        for rad in ([a.fit_radius] if a.fit_radius > 0 else [rfit, 2 * rfit, 4 * rfit, diag]):
+            q = cl.sequence_contrast(color[k & (r < rad)], mag[k & (r < rad)], err[k & (r < rad)], (0.0, 0.0) if a.fixed_slope else (a.slope_min, a.slope_max))
+            if q['n_in'] >= MIN_N and q['contrast'] >= MIN_CONTRAST and q['signif'] >= MAYBE:
+                found.append(dict(q, lo=float(lo), hi=float(lo + SPAN), cx=cx, cy=cy, how=how, rad=float(rad), whole=rad >= diag))
+    if not found:
+        return None
+    # of the lines that stand out about equally the one with the most galaxies: 14 against 1 in a corner beat 27 against 3 over the whole cluster by chance
+    top = max(q['signif'] for q in found)
+    return dict(max((q for q in found if q['signif'] >= 0.8 * top), key=lambda q: q['n_in'] - q['expected']), top=top)
 
 
 def mag_window(a, mags, mask=None):
@@ -138,32 +191,42 @@ def task_members(a, cols, rows, W):
                                               slope_range=(a.slope_min, a.slope_max), m0=a.mag_ref if a.mag_ref != 0 else None, window=a.rs_window)
     rs = fit(sel, lo, hi)
     window_how = 'given' if (a.mag_min or a.mag_max) else 'percentiles 3-85 of all magnitudes'
-    good = np.isfinite(mag) & np.isfinite(color)
-    if not (a.mag_min or a.mag_max) and good.sum():
-        # A nearby cluster: its members are the brightest few percent of the catalogue and the percentile window holds only the
-        # background (Abell 194, 2026-12-20: window 19.8-25.1, the members at 13.5-18 were left out).  The sequence is also fitted
-        # from the brightest galaxy down, over a radius that holds enough of them, and the tighter of the two is kept.
-        blo = float(np.min(mag[good])) - 0.01
-        bhi = blo + BRIGHT_SPAN
-        bx, by, bhow = resolve_centre(a, x, y, shape, mag, blo, bhi)
-        br = np.hypot(x - bx, y - by)
-        brad = rfit
-        inwin = good & (mag >= blo) & (mag <= bhi)
-        while a.fit_radius <= 0 and np.sum(inwin & (br < brad)) < BRIGHT_MIN_N and brad < math.hypot(*shape):
-            brad *= 1.5
-        bsel = (br < brad) & np.isfinite(color)
-        brs = fit(bsel, blo, bhi)
-        usable = lambda f: bool(f.get('ok')) and f.get('n', 0) >= 8 and math.isfinite(f.get('rms', float('nan')))   # noqa: E731
-        if usable(brs) and (not usable(rs) or brs['rms'] < rs['rms']):
-            window_how = ('from the brightest galaxy down (%.1f to %.1f mag, radius %.0f px): its sequence is tighter, rms %.3f against %s'
-                          % (blo, bhi, brad, brs['rms'], '%.3f for percentiles 3-85' % rs['rms'] if usable(rs) else 'no usable fit for percentiles 3-85'))
-            lo, hi, cx, cy, how, r, rfit, sel, rs = blo, bhi, bx, by, bhow, br, brad, bsel, brs
+    star = stars(cols, rows)
+    good = np.isfinite(mag) & np.isfinite(color) & ~star
+    best = clearest_window(a, x, y, shape, mag, color, err, good, rfit) if not (a.mag_min or a.mag_max) else None
+    if best:
+        flo, fhi = best['lo'], best['hi']
+        near = np.hypot(x - best['cx'], y - best['cy']) < best['rad']
+        brs = fit(near & good, flo, fhi)
+        if brs.get('ok') and a.slope_min - 0.05 <= brs['b'] <= a.slope_max + 0.05:
+            rs, hi, rfit, sel = brs, fhi, best['rad'], near & good
+            on = good & (mag <= fhi) & on_sequence(a, color, mag, rs, err, flo)
+            cx, cy, how = centre_of(a, x[on], y[on], shape, mag[on])
+            r = np.hypot(x - cx, y - cy)
+            lo = float(np.min(mag[good])) - 0.01          # the brightest galaxies belong to the sequence although they lie above the fitted window
+            window_how = ('fitted at %.0f-%.0f mag, %s, where a line stands out most: %d galaxies within %.2f mag of it, %.0f expected from the neighbouring colours; counted from the brightest galaxy down'
+                          % (flo, fhi, 'over the whole image' if best['whole'] else 'within %.0f px of the centre' % rfit, best['n_in'], best['half_width'], best['expected']))
+        else:
+            best = None
+    inwin = sel & good & (mag >= (best['lo'] if best else lo)) & (mag <= hi)
+    con = cl.sequence_contrast(color[inwin], mag[inwin], err[inwin], line=(rs['a'], rs['b'], rs['m0'])) if rs.get('ok') else None
+    level = con['signif'] if con and con['contrast'] >= MIN_CONTRAST and con['n_in'] >= MIN_N else 0.0
+    level = max(level, best['top']) if best and level >= MAYBE else level
+    clear = 'yes' if level >= CLEAR else 'maybe' if level >= MAYBE else 'no'
     out = [dict() for _ in rows]
-    summary = dict(centre=[cx, cy], centre_how=how, fit_radius=rfit, mag_range=[lo, hi], mag_range_how=window_how, n_fit=int(sel.sum()), red_sequence=rs, columns=dict(mag=a.mag_column, blue=a.blue_column, red=a.red_column))
+    summary = dict(centre=[cx, cy], centre_how=how, fit_radius=rfit, mag_range=[lo, hi], mag_range_how=window_how, n_fit=int(sel.sum()), red_sequence=rs, columns=dict(mag=a.mag_column, blue=a.blue_column, red=a.red_column),
+                   stars_left_out=int(star.sum()))
+    if con:
+        summary.update(sequence_stands_out=clear, on_the_line=con['n_in'], expected_by_chance=round(con['expected'], 1))
+        if clear == 'no':
+            summary['caution'] = ('no clear red sequence: %d galaxies lie on the line and %.0f are expected there from the neighbouring colours; empty fields give as much by chance, '
+                                  'so the members and the red and blue counts need not belong to a cluster' % (con['n_in'], con['expected']))
+        elif clear == 'maybe':
+            summary['caution'] = 'the red sequence is weak: %d galaxies on the line, %.0f expected there by chance' % (con['n_in'], con['expected'])
     flag = np.zeros(ng, bool); member = np.zeros(ng, bool)
     if rs['ok']:
         res, pull = cl.rs_pull(color, mag, rs, err)
-        flag = np.isfinite(pull) & (np.abs(pull) < a.rs_nsig)
+        flag = np.isfinite(pull) & on_sequence(a, color, mag, rs, err, best['lo'] if best else None) & ~star
         pd, pw = cl.pixel_distances(shape, cx, cy, valid)
         inrange = (mag >= lo) & (mag <= hi)
         pmem, info = cl.radial_pmem(r, flag & inrange, pd, pw)
@@ -174,6 +237,11 @@ def task_members(a, cols, rows, W):
             member = flag & inrange & (r < rfit)
             pmem = np.where(member, np.nan, 0.0)
             membership = 'colour only, inside the fit radius: %s (%d on the sequence), so no background could be subtracted' % (info['note'], int(np.sum(flag & inrange)))
+        if best and best['whole']:
+            # the cluster fills the image (Coma in 30 arcmin): no part of it shows the field, and a radial profile takes the outer members for it
+            member = flag & inrange
+            pmem = np.where(member, max(0.0, 1.0 - 1.0 / max(con['contrast'], 1.0)), 0.0)
+            membership = 'on the red sequence; the cluster fills the image, so the chance ones were estimated from the neighbouring colours and not from the radius'
         zinfo = None
         if a.z_column and a.z_column in cols:
             z = col(rows, a.z_column)
@@ -190,7 +258,7 @@ def task_members(a, cols, rows, W):
             member &= r <= a.max_radius
         # red and blue counted alike: in the fitted magnitude range and inside the fit radius (A194 by voice, 2026-12-21: 8 red galaxies in
         # 13.5-17.5 mag against 104 'blue' ones taken over every magnitude, mostly faint background; in the same range the blue ones are 4)
-        blue = np.isfinite(pull) & (pull <= -a.rs_nsig) & inrange & (r < rfit)
+        blue = np.isfinite(pull) & (pull <= -a.rs_nsig) & ~flag & inrange & (r < rfit) & ~star
         summary.update(n_red_in_range=int(np.sum(flag & inrange & (r < rfit))), n_blue_in_range=int(blue.sum()),
                        counted_in="%.1f-%.1f mag, within %.0f px of the centre" % (lo, hi, rfit))
         summary.update(n_rs=int(np.sum(flag & inrange)), n_members=int(member.sum()), membership=membership, radial_profile=info, z=zinfo,
@@ -202,7 +270,7 @@ def task_members(a, cols, rows, W):
     else:
         for i in range(ng):
             out[i] = dict(CL_R=r[i])
-    plot_cmd(W('rs.png'), mag, color, rs, flag, member, how)
+    plot_cmd(W('rs.png'), np.where(star, np.nan, mag), color, rs, flag & (mag >= lo) & (mag <= hi), member, how)
     return out, summary
 
 

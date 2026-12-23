@@ -6,8 +6,12 @@ functions, JSON-serialisable results, usable from a service), CLI `plugins/clust
 ## Steps (all follow the add_columns contract and replay from the exported session script)
 
 1. **Red Sequence + Members** (`--task members`; columns `CL_RS_RES CL_RS_PULL CL_RS CL_R CL_PMEM CL_MEMBER`). Colour = `blue-column` - `red-column`, magnitude `mag-column`,
-   errors from the optional error columns plus a floor. The centre is the peak of the galaxy density map (or `center-x/-y`). Objects within `fit-radius` of the centre and in the
-   magnitude window enter the fit: a slope grid gives the starting line (a tilted sequence is narrowest at the true slope), then a maximum-likelihood fit of
+   errors from the optional error columns plus a floor. Rows called a star (`CLASS_SG`, or `CLASS_STAR` > 0.95) are left out. With `mag-min` = `mag-max` = 0 the magnitude window and
+   the radius are searched: windows of 4 mag from the brightest object to the median, within 12, 24, 48 % of the smaller side or the whole image. In each the best tilted line is
+   compared with the neighbouring colours: score = (n_in - n_exp) / sqrt(n_exp + (0.3 n_exp)^2), n_exp from the two sidebands. Of the lines within 20 % of the highest score the one
+   with the most galaxies is fitted. 200 resampled empty fields reached 9.6 at most (99 %: 9.1), so `sequence_stands_out` = yes from 10, maybe from 7, else no and the old
+   percentile window with a `caution`. The centre is the densest light of the sequence galaxies (or `center-x/-y`). Giants brighter than the window count when they lie within
+   0.2 mag of the colour at its bright edge (the sequence flattens there). When the whole image was used, membership is by colour alone. Then the fit: a slope grid gives the starting line (a tilted sequence is narrowest at the true slope), then a maximum-likelihood fit of
    `f N(colour - line; 0, scatter^2 + err_i^2) + (1-f)/(2W)` gives colour at `m0`, slope, intrinsic scatter and their errors (Hessian). `CL_RS` = within `rs-nsig` of the line.
    `CL_PMEM`: the radial distribution of the sequence galaxies is fitted by `S_bg + S_0 (1+(r/a)^2)^-beta` (unbinned Poisson likelihood over the area really inside the image);
    `p = 1 - S_bg/S(r)`. `CL_MEMBER` = sequence & p >= `pmem-min` & optional redshift window (`z-column`, `z-center` or the median of the sequence, `z-width` x (1+z); objects
@@ -25,13 +29,14 @@ functions, JSON-serialisable results, usable from a service), CLI `plugins/clust
 
 Windows: Colour-Magnitude Plot, Cluster Summary, Show Overdensity Map (new frame). Catalog keys `cluster,*`; catalog meta key `cluster` (centre, sequence, counts).
 
-## Validation (`plugins/cluster/tests/test_cluster.py`, 12 tests, ~22 s; synthetic truth + real HUDF)
+## Validation (`plugins/cluster/tests/test_cluster.py`, 16 tests, ~60 s; synthetic truth + real HUDF)
 
 | Test | Result |
 | --- | --- |
 | red sequence, 40 clusters (150 members Plummer a=150 px + 3000 field galaxies with overlapping colours, errors 0.01-0.07 mag) | colour at m0 1.2013 (truth 1.2000), slope -0.0430 (-0.0400), scatter 0.0480 (0.0500); rms errors 0.0175 / 0.0097 / 0.0125; pull std 1.39 / 1.23 (quoted errors ~25 % optimistic) |
 | membership, seed 3 (65 true members in 19.5-24 mag) | colour + radial: 70 selected, purity 0.83, completeness 0.89; + redshift: 55 selected, purity 0.96, completeness 0.82; sum of p_mem over the sequence 70.5 vs 66 true members; 12 clusters: sum p / true 1.06 |
 | auto centre | 37 px from truth (smoothing 120 px) |
+| real fields, no settings (2026-12-24) | Coma (Legacy Survey g, r, 30 arcmin): g - r = 0.780 - 0.029 (r - 15.57), slope error 0.005, scatter 0.022, 82 galaxies on the line against 6 by chance, centre on NGC 4874; published g - r = 1.244 - 0.032 r (Mahajan et al. 2010), 0.03 bluer at r = 15.5 (no correction for Galactic dust or filters here). Abell 194: 22 against 3. Abell S1063 (F606W, F814W, z = 0.348): 37 against 6. An empty field: "no" |
 | density significance, 12 uniform Poisson fields | map mean 0.018, std 0.969 (expect 0, 1), max 4.19 |
 | density peak, 250 members + 2500 field, 10 % of the field masked | 9.2 px from the centre, 34.8 sigma; background per cell 0.00977 vs 0.01000 |
 | arcs, 6 fields, 59 arcs (R 60-220 px, span 35-110 deg, FWHM 3-6 px, amp 3-8 sigma) + radial/straight/blob decoys (252) | 57/59 flagged, 0/252 false; length error median -0.4 % (rms 3.4 %), radius -0.0 % (rms 2.4 %), span +0.5 deg, alignment <= 0.7 deg |

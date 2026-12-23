@@ -135,6 +135,36 @@ def red_sequence(color, mag, color_err=None, mag_range=None, color_range=(-1.0, 
     return out
 
 
+def sequence_contrast(color, mag, color_err=None, slope_range=(-0.20, 0.10), line=None, n_slopes=16):
+    """How far a tilted line in the colour-magnitude diagram stands out against the neighbouring colours.
+
+    Counts the objects within +-w of  colour = a + b (mag - m0)  and compares them with the number expected from the two sidebands
+    w < |residual| < 5 w; w follows the colour errors, 0.06 to 0.15 mag.  The line is searched over the slopes and over a line through every
+    object, or given as line = (a, b, m0).  Returns dict(n_in, expected, contrast = n_in / expected, signif, a, b, m0, half_width) with
+    signif = (n_in - expected) / sqrt(expected + (0.3 expected)^2): the field galaxies have a broad hump of colours of their own, so the expected
+    number is uncertain by more than its counting error, and thousands of faint field galaxies must not beat a cluster of a hundred.
+    Largest value over all windows and radii in 200 resampled empty fields: 8.1 (95 %), 9.1 (99 %), 9.6 (all); Coma 30, Abell 194 13, Abell S1063 12."""
+    c = np.asarray(color, float); m = np.asarray(mag, float)
+    e = np.zeros_like(c) if color_err is None else np.nan_to_num(np.asarray(color_err, float), nan=0.0)
+    ok = np.isfinite(c) & np.isfinite(m)
+    c, m, e = c[ok], m[ok], e[ok]
+    out = dict(n_in=0, expected=0.0, contrast=0.0, signif=0.0, a=float('nan'), b=float('nan'), m0=float('nan'), half_width=float('nan'))
+    if len(c) < 3:
+        return out
+    w = float(np.clip(2 * math.hypot(0.03, float(np.median(e))), 0.06, 0.15))
+    m0 = float(np.median(m)) if line is None else float(line[2])
+    for b in (np.linspace(slope_range[0], slope_range[1], n_slopes) if line is None else [float(line[1])]):
+        r = np.sort(c - b * (m - m0))
+        at = r if line is None else np.array([float(line[0])])
+        n_in = np.searchsorted(r, at + w, 'right') - np.searchsorted(r, at - w, 'left')
+        exp = (np.searchsorted(r, at + 5 * w, 'right') - np.searchsorted(r, at - 5 * w, 'left') - n_in) / 4.0
+        sig = (n_in - exp) / np.sqrt(np.maximum(exp, 1.0) + (0.3 * exp) ** 2)
+        i = int(np.argmax(sig))
+        if out['n_in'] == 0 or sig[i] > out['signif']:
+            out = dict(n_in=int(n_in[i]), expected=float(exp[i]), contrast=float(n_in[i] / max(exp[i], 0.5)), signif=float(sig[i]), a=float(at[i]), b=float(b), m0=m0, half_width=w)
+    return out
+
+
 def rs_pull(color, mag, rs, color_err=None):
     """(colour - red sequence) and its pull in units of sqrt(scatter^2 + err^2).  NaN where colour/mag are missing."""
     c = np.asarray(color, float); m = np.asarray(mag, float)
@@ -267,6 +297,17 @@ def density_map(x, y, shape, sigma_px, binsize=4, valid=None, weights=None, clip
         lam = lam_new
     sig = np.where(good, (s - lam) / np.sqrt(np.maximum(lam * sumk2, 1e-12)), 0.0)
     return dict(sig=sig, dens=s, lam=lam, binsize=float(binsize), ny=ny, nx=nx, kernel_sigma_cells=float(ks), good=good)
+
+
+def sparse_centre(x, y, sigma_px, weights=None):
+    """(x, y) where a sparse sample (tens of objects) is densest: Gaussian sums at the objects themselves, then their weighted mean.  The significance
+    map is for hundreds of objects: with a few dozen its background is zero and any lone object near an edge is a peak.  With the fluxes as weights the
+    centre lies on the central galaxy of Coma, Abell 194 and Abell S1063; by numbers alone it was 10 arcmin off in Coma."""
+    x = np.asarray(x, float); y = np.asarray(y, float)
+    d2 = (x[:, None] - x[None, :]) ** 2 + (y[:, None] - y[None, :]) ** 2
+    k = np.exp(-0.5 * d2 / sigma_px ** 2) * (1.0 if weights is None else np.asarray(weights, float)[None, :])
+    w = k[int(np.argmax(k.sum(axis=1)))]
+    return float(np.sum(w * x) / np.sum(w)), float(np.sum(w * y) / np.sum(w))
 
 
 def find_peaks(dm, threshold=3.0, min_sep_px=None, max_peaks=20):

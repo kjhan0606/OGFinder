@@ -156,9 +156,49 @@ def test_auto_window_finds_a_nearby_cluster_among_faint_background(tmp_path):
     rows, sm = _members_auto(tmp_path, cat)
     mem = fnum(rows, 'CL_MEMBER') > 0
     say('auto window, nearby cluster: %s; %s; %d members' % (sm['mag_range_how'], sm['membership'], mem.sum()))
-    assert sm['mag_range'][0] < 14 and sm['mag_range_how'].startswith('from the brightest galaxy down')
+    assert sm['mag_range'][0] < 14 and 'counted from the brightest galaxy down' in sm['mag_range_how'] and sm['sequence_stands_out'] == 'yes'
     assert abs(sm['red_sequence']['a'] + sm['red_sequence']['b'] * (16 - sm['red_sequence']['m0']) - 0.8) < 0.03
     assert mem[:nm].sum() >= 10 and mem[nm:].sum() <= 2
+
+
+def _near_cluster(tmp_path, seed, members=True):
+    """Coma-like: 60 galaxies on a line at 13.3-17.5 mag round two giants under the extended line, a field of thousands, a saturated star called a galaxy."""
+    rng = np.random.default_rng(seed)
+    nm, nb, ns = 60, 4000, 40
+    mm = np.sort(rng.uniform(13.3, 17.5, nm)); mb = 14 + 9.5 * rng.power(5, nb); ms = rng.uniform(12.5, 20, ns)
+    mag = np.r_[[11.5, 11.6], mm, mb, ms, 9.1]
+    col = np.r_[[0.73, 0.75], 0.78 - 0.029 * (mm - 15.6) + rng.normal(0, 0.022, nm), rng.normal(0.9, 0.35, nb), rng.normal(0.5, 0.3, ns), -0.03]
+    x = np.r_[[1300, 1700], rng.normal(1500, 600, nm).clip(5, 2990), rng.uniform(0, 3000, nb + ns), 400]
+    y = np.r_[[1500, 1500], rng.normal(1500, 600, nm).clip(5, 2990), rng.uniform(0, 3000, nb + ns), 2600]
+    sg = np.array(['galaxy'] * (2 + nm + nb) + ['star'] * ns + ['galaxy'])
+    k = np.ones(len(mag), bool)
+    if not members:
+        k[:2 + nm] = False
+    e = np.where(mag < 18, 0.005, 0.03)
+    cat = tmp_path / ('c%d%d.tsv' % (seed, members))
+    write_cat(str(cat), ['X_IMAGE', 'Y_IMAGE', 'MAG_R', 'MAG_G', 'MAGERR_R', 'MAGERR_G', 'CLASS_SG'],
+              dict(X_IMAGE=(x + 1)[k], Y_IMAGE=(y + 1)[k], MAG_R=mag[k], MAG_G=(col + mag)[k], MAGERR_R=e[k], MAGERR_G=e[k], CLASS_SG=sg[k]))
+    rows, sm = _members_auto(tmp_path, cat)
+    return fnum(rows, 'CL_RS') > 0, sm, nm, nb
+
+
+def test_a_saturated_star_does_not_hide_a_near_cluster(tmp_path):
+    """The Coma field (by voice, 2026-12-23): the 4 mag below a star of 9.1 mag called a galaxy held hardly a member, and the faint background was fitted."""
+    for seed in (1, 2, 3):
+        on, sm, nm, nb = _near_cluster(tmp_path, seed)
+        rs = sm['red_sequence']
+        say('near cluster: %s; %d on it' % (sm['mag_range_how'], on.sum()))
+        assert sm['sequence_stands_out'] == 'yes' and abs(rs['a'] + rs['b'] * (15.6 - rs['m0']) - 0.78) < 0.02 and rs['scatter'] < 0.04
+        assert on[:2].all(), 'the two giants belong to it'
+        assert not on[-41:].any(), 'no star on it'
+        assert on[2:2 + nm].sum() > 0.75 * on.sum()
+        assert min(np.hypot(sm['centre'][0] - 1300, sm['centre'][1] - 1500), np.hypot(sm['centre'][0] - 1700, sm['centre'][1] - 1500)) < 250
+
+
+def test_an_empty_field_has_no_clear_sequence(tmp_path):
+    out = [_near_cluster(tmp_path, seed, members=False)[1] for seed in range(1, 9)]
+    say('empty fields: %s' % [s['sequence_stands_out'] for s in out])
+    assert all(s['sequence_stands_out'] != 'yes' for s in out) and all('caution' in s for s in out)
 
 
 def test_density_map_is_calibrated_poisson():

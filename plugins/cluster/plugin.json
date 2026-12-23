@@ -31,7 +31,7 @@
    "type": "string",
    "default": "MAG_AUTO",
    "group": "Columns",
-   "help": "Colour = blue - red. Any two magnitude columns (use the band mapping of Photo-z / SED codes for the band names)."
+   "help": "Colour = blue - red. Any two magnitude columns. After multi-band forced photometry take MAG_AUTO_<blue> and MAG_AUTO_<red> (one aperture for all bands that holds the whole galaxy): in Coma the small fixed apertures (MAG_APER, MAG_TOTAL) more than double the scatter."
   },
   {
    "name": "red-column",
@@ -116,7 +116,7 @@
    "type": "float",
    "default": 0.0,
    "group": "Red sequence",
-   "help": "Both limits 0 = 3rd to 85th percentile of the magnitudes.",
+   "help": "Both limits 0 = the 4 mag in which one line stands out most against the neighbouring colours, near or distant cluster alike (3rd to 85th percentile when none does). Leave both at 0 unless the user names limits.",
    "min": 0,
    "max": 60
   },
@@ -147,7 +147,7 @@
    "type": "float",
    "default": 0.0,
    "group": "Red sequence",
-   "help": "Only objects closer than this to the centre enter the fit (cluster-dominated region; auto = 12 % of the smaller image side).",
+   "help": "Only objects closer than this to the centre enter the fit. 0 = 12, 24 or 48 % of the smaller image side or the whole image, whichever shows the sequence best. Leave at 0 unless the user names a radius.",
    "min": 0,
    "max": 10000000.0
   },
@@ -410,7 +410,7 @@
    "id": "members",
    "label": "Red Sequence + Members",
    "title": "Red sequence and cluster members",
-   "help": "Adds CL_RS (1 = on the red sequence, in the fitted magnitude range), CL_BLUE (1 = bluer than the sequence by more than the clip, same magnitude range and radius) and CL_MEMBER. For 'how many red and blue galaxies' read n_red_in_range and n_blue_in_range of the summary: both are counted in the same magnitude range and radius (counted_in); a count of CL_RS == 0 over all magnitudes mixes in faint background galaxies.",
+   "help": "Finds the magnitude range by itself; leaves out what a star/galaxy step called a star, so run ds10_stargal first. sequence_stands_out says yes, maybe or no. Adds CL_RS (1 = on the red sequence, in the fitted magnitude range), CL_BLUE (1 = bluer than the sequence by more than the clip, same magnitude range and radius) and CL_MEMBER. For 'how many red and blue galaxies' read n_red_in_range and n_blue_in_range of the summary: both are counted in the same magnitude range and radius (counted_in); a count of CL_RS == 0 over all magnitudes mixes in faint background galaxies.",
    "session": "AUTO",
    "stage": "measure",
    "needs": [
