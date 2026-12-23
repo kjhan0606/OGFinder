@@ -408,6 +408,7 @@
  "steps": [
   {
    "id": "members",
+   "input_rows": "subset",
    "label": "Red Sequence + Members",
    "title": "Red sequence and cluster members",
    "help": "Finds the magnitude range by itself; leaves out what a star/galaxy step called a star, so run ds10_stargal first. sequence_stands_out says yes, maybe or no. Adds CL_RS (1 = on the red sequence, in the fitted magnitude range), CL_BLUE (1 = bluer than the sequence by more than the clip, same magnitude range and radius) and CL_MEMBER. For 'how many red and blue galaxies' read n_red_in_range and n_blue_in_range of the summary: both are counted in the same magnitude range and radius (counted_in); a count of CL_RS == 0 over all magnitudes mixes in faint background galaxies.",
@@ -594,6 +595,7 @@
   },
   {
    "id": "density",
+   "input_rows": "subset",
    "label": "Overdensity Map",
    "title": "Overdensity significance map",
    "session": "AUTO",
